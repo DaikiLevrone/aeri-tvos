@@ -187,6 +187,19 @@ jobs:
           rustc --test source/tvos/tests/remote.rs -o "$RUNNER_TEMP/aeri-remote-v5"
           "$RUNNER_TEMP/aeri-remote-v5"
           plutil -p source/tvos/Info.plist
+      - name: Validate remote debounce, focused controls and viewport geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '56c872f490f7073d9471c7d77c6367efc75bcaec5f3afb50bb72dccfa5c60131  tvos-ux-fix08.py' | shasum -a 256 -c -
+          echo 'db59708d251f3c55e1e0c643af1de2dc84661ed9ed2558d7c9abeee1dba29779  tvos-ux-regression08.py' | shasum -a 256 -c -
+          if python3 tvos-ux-regression08.py; then echo 'Regression checks should fail before fix'; exit 1; fi
+          python3 tvos-ux-fix08.py
+          python3 tvos-ux-regression08.py
+          rustc --test source/tvos/tests/remote.rs -o "$RUNNER_TEMP/aeri-remote-v6"
+          "$RUNNER_TEMP/aeri-remote-v6"
+          rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-v6"
+          "$RUNNER_TEMP/aeri-layout-v6"
       - name: Probe tvOS Simulator for future visual previews
         shell: bash
         continue-on-error: true
