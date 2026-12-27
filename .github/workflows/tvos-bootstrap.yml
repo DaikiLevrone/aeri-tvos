@@ -1,11 +1,19 @@
 name: Build Aeri TV
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Standard macOS runner
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+        default: macos-15
 permissions:
   contents: read
 jobs:
   tvos:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
