@@ -16,7 +16,7 @@ permissions:
 jobs:
   tvos:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
         with:
@@ -126,7 +126,25 @@ jobs:
             source/Cargo.lock
           if-no-files-found: ignore
       - name: Compile and validate IPA
-        run: cd source && bash tvos/build-ipa.sh
+        id: package
+        timeout-minutes: 100
+        shell: bash
+        run: |
+          set -o pipefail
+          cd source
+          bash tvos/build-ipa.sh 2>&1 | tee "$RUNNER_TEMP/tvos-release.log"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: tvos-release-log
+          path: ${{ runner.temp }}/tvos-release.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        if: steps.package.outcome == 'success'
+        with:
+          name: AeriTV-0.5.1-unsigned
+          path: source/dist/AeriTV-0.5.1-unsigned.ipa
+          if-no-files-found: error
       - uses: actions/cache/save@v4
         if: always()
         with:
@@ -135,8 +153,4 @@ jobs:
             ~/.cargo/registry/src
             source/target
           key: aeri-tvos-${{ inputs.runner }}-${{ github.run_id }}
-      - uses: actions/upload-artifact@v6
-        with:
-          name: AeriTV-0.5.1-unsigned
-          path: source/dist/AeriTV-0.5.1-unsigned.ipa
-          if-no-files-found: error
+
