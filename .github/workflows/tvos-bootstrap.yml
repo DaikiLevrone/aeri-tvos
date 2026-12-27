@@ -59,6 +59,18 @@ jobs:
           assert s.count(old) == 1
           p.write_text(s.replace(old, 'name = "openh264-sys2"\nversion = "0.8.1"\n'))
           PYTHON
+      - name: Enable native QuickJS bindings for tvOS
+        shell: bash
+        run: |
+          cd source
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          p = Path("Cargo.toml")
+          s = p.read_text()
+          line = '[target.\'cfg(target_os = "tvos")\'.dependencies]\n'
+          assert s.count(line) == 1
+          p.write_text(s.replace(line, line + 'rquickjs = { version = "0.15.0", features = ["bindgen"] }\n'))
+          PYTHON
       - name: Select newest available Xcode 26 SDK
         shell: bash
         run: |
@@ -72,6 +84,8 @@ jobs:
           rustup install stable --profile minimal
           rustup default stable
           rustup target add aarch64-apple-tvos
+          echo "LIBCLANG_PATH=$(dirname "$(dirname "$(xcrun --find clang)")")/lib" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_tvos=-isysroot $(xcrun --sdk appletvos --show-sdk-path) -target arm64-apple-tvos17.0" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v4
         with:
           path: |
@@ -87,12 +101,15 @@ jobs:
           export TVOS_DEPLOYMENT_TARGET=17.0
           cd source
           set -o pipefail
-          cargo check --locked --target aarch64-apple-tvos 2>&1 | tee "$RUNNER_TEMP/tvos-check.log"
+          cargo update -p rquickjs-sys --precise 0.15.0 2>&1 | tee "$RUNNER_TEMP/tvos-check.log"
+          cargo check --locked --target aarch64-apple-tvos 2>&1 | tee -a "$RUNNER_TEMP/tvos-check.log"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: tvos-compiler-log
-          path: ${{ runner.temp }}/tvos-check.log
+          path: |
+            ${{ runner.temp }}/tvos-check.log
+            source/Cargo.lock
           if-no-files-found: ignore
       - name: Compile and validate IPA
         run: cd source && bash tvos/build-ipa.sh
