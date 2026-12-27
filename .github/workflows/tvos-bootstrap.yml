@@ -162,6 +162,14 @@ jobs:
         run: |
           set -o pipefail
           cd source
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          p = Path("tvos/build-ipa.sh")
+          s = p.read_text()
+          old = 'xcrun lipo -verify_arch arm64 "$bin"'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, 'xcrun lipo "$bin" -verify_arch arm64\nxcrun lipo "$bin" -archs'))
+          PYTHON
           bash tvos/build-ipa.sh 2>&1 | tee "$RUNNER_TEMP/tvos-release.log"
       - uses: actions/upload-artifact@v6
         if: always()
