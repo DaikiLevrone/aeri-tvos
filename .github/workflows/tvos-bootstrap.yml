@@ -1,0 +1,33 @@
+name: Build Aeri TV
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tvos:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Reconstruct pinned Aeri 0.5.1 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'cc3dcba848495e7106cdea813a2890af1367ced60982e80a0d544701b81c8d22  aeri-tvos-0.5.1.patch.gz' | shasum -a 256 -c -
+          git clone --depth 1 --branch v0.5.1 https://github.com/grapedjuice/aeri.git source
+          test "$(git -C source rev-parse HEAD)" = 9edd79e2eb8d21ddca6b1c97feac8d15ef797f75
+          gzip -dc aeri-tvos-0.5.1.patch.gz | git -C source apply --binary
+      - name: Check SDK and install Rust tvOS target
+        run: |
+          xcodebuild -version
+          xcrun --sdk appletvos --show-sdk-path
+          rustup install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-tvos
+      - name: Compile and validate IPA
+        run: cd source && bash tvos/build-ipa.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AeriTV-0.5.1-unsigned
+          path: source/dist/AeriTV-0.5.1-unsigned.ipa
+          if-no-files-found: error
