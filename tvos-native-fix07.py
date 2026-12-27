@@ -249,7 +249,7 @@ edit(media,'fn show(&mut self) {\n        if let Some(t) = &self.track','''fn sh
         if let Some(t) = &self.track''')
 edit(media,'let progress = Some(MediaPosition(pos));\n        if let Some(controls)','let progress = Some(MediaPosition(pos));\n        #[cfg(target_os = "tvos")]\n        if self.native_enabled && self.track.is_some() { tvos::state(playing,pos); }\n        if let Some(controls)')
 # Direct seeks on an already loaded local player work without waiting for a UI frame, just like play/pause.
-edit(media,'MediaControlEvent::Play => AudioCmd::Resume,\n            MediaControlEvent::Toggle','MediaControlEvent::Play => AudioCmd::Resume,\n            MediaControlEvent::SetPosition(MediaPosition(pos)) if cfg!(target_os = "tvos") => AudioCmd::Seek(pos),\n            MediaControlEvent::Toggle')
+edit(media,'MediaControlEvent::Play => AudioCmd::Resume,\n            MediaControlEvent::Toggle','MediaControlEvent::Play => AudioCmd::Resume,\n            MediaControlEvent::SetPosition(MediaPosition(pos)) if cfg!(target_os = "tvos") => AudioCmd::Seek(*pos),\n            MediaControlEvent::Toggle')
 # Build Objective-C glue with the actual tvOS SDK; no new Cargo dependency and no paid service.
 edit("build.rs",'fn main() {\n    println!("cargo:rerun-if-changed=assets/icon/icon.ico");','''fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("tvos") {
