@@ -151,6 +151,17 @@ jobs:
           "$RUNNER_TEMP/icon-venv/bin/python" tvos-startup-fix04.py
           test -s source/tvos/compiled-assets/Assets.car
           plutil -p source/tvos/Info.plist
+      - name: Verify tvOS directional focus and docked player changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '52b962e0442e3983717b4458b43082a6ee2e3adab817887ac9e424acc7fabb46  tvos-navigation-fix05.py' | shasum -a 256 -c -
+          python3 tvos-navigation-fix05.py
+          rustc --test source/tvos/tests/remote.rs -o "$RUNNER_TEMP/aeri-remote-focus-tests"
+          "$RUNNER_TEMP/aeri-remote-focus-tests"
+          rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-tests"
+          "$RUNNER_TEMP/aeri-layout-tests"
+          plutil -p source/tvos/Info.plist
       - name: Check tvOS compilation
         shell: bash
         run: |
