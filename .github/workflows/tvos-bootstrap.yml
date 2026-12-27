@@ -200,6 +200,23 @@ jobs:
           "$RUNNER_TEMP/aeri-remote-v6"
           rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-v6"
           "$RUNNER_TEMP/aeri-layout-v6"
+      - name: Validate TV-first layout, official Google flow and system media
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '97ac8b8b00e44bb3a317bd2336ad6a6595b783cce5af3d45ee74d96a9b5b1a45  google-tv09.rs' | shasum -a 256 -c -
+          echo 'f00d133eb2edf3be6ad7372e0403b14f1e4b31fb52debc319ef359920238c838  google-protocol09.rs' | shasum -a 256 -c -
+          echo 'adc01e84b04a67cbc138ab9ea583fe39bcb7f2b344e0ac9add69055807bc66e6  tv-navigation09.rs' | shasum -a 256 -c -
+          echo 'e6020221f3e0f1d801563dc85420ea9641386a27a1012ff913ca5f60a3c61be9  tvos-tvfirst-fix09.py' | shasum -a 256 -c -
+          echo '38dfa2f2281427de1c3b67e03e89c0b183fad476e533c42a9ff1c46b2b0551e3  tvos-layout-regression09.py' | shasum -a 256 -c -
+          if python3 tvos-layout-regression09.py; then echo 'Regression checks should fail before fix'; exit 1; fi
+          python3 tvos-tvfirst-fix09.py
+          python3 tvos-layout-regression09.py
+          rustc --test source/src/ui/google_protocol.rs -o "$RUNNER_TEMP/aeri-google-protocol"
+          "$RUNNER_TEMP/aeri-google-protocol"
+          sdk="$(xcrun --sdk appletvos --show-sdk-path)"
+          xcrun --sdk appletvos clang -target arm64-apple-tvos17.0 -isysroot "$sdk" -fobjc-arc -fblocks -fsyntax-only source/tvos/native-media.m
+          plutil -p source/tvos/Info.plist
       - name: Probe tvOS Simulator for future visual previews
         shell: bash
         continue-on-error: true
