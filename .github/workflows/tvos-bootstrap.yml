@@ -11,6 +11,13 @@ on:
           - macos-15
           - macos-26
         default: macos-26-intel
+      optimization:
+        description: Release optimization (thin8 faster; fat1 reference benchmark)
+        type: choice
+        options:
+          - thin8
+          - fat1
+        default: thin8
 permissions:
   contents: read
 jobs:
@@ -101,14 +108,6 @@ jobs:
           rustup target add aarch64-apple-tvos
           echo "LIBCLANG_PATH=$(dirname "$(dirname "$(xcrun --find clang)")")/lib" >> "$GITHUB_ENV"
           echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_tvos=-isysroot $(xcrun --sdk appletvos --show-sdk-path) -target arm64-apple-tvos17.0" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry/cache
-            ~/.cargo/registry/src
-            source/target
-          key: aeri-tvos-${{ inputs.runner }}-${{ github.run_id }}
-          restore-keys: aeri-tvos-${{ inputs.runner }}-
       - name: Use libSystem for legacy dispatch on tvOS
         shell: bash
         run: |
@@ -162,6 +161,24 @@ jobs:
           rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-tests"
           "$RUNNER_TEMP/aeri-layout-tests"
           plutil -p source/tvos/Info.plist
+      - name: Fingerprint toolchain and release profile
+        id: cache_identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          stamp="$( { rustc -Vv; xcodebuild -version; xcrun --sdk appletvos --show-sdk-version; printf '%s\n' aarch64-apple-tvos; } | shasum -a 256 | cut -c1-20 )"
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            source/target
+          key: aeri-tvos-v2-${{ inputs.runner }}-${{ steps.cache_identity.outputs.stamp }}-${{ inputs.optimization }}-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            aeri-tvos-v2-${{ inputs.runner }}-${{ steps.cache_identity.outputs.stamp }}-${{ inputs.optimization }}-${{ hashFiles('source/Cargo.lock') }}-
+            aeri-tvos-v2-${{ inputs.runner }}-${{ steps.cache_identity.outputs.stamp }}-${{ inputs.optimization }}-
+            aeri-tvos-${{ inputs.runner }}-
       - name: Check tvOS compilation
         shell: bash
         run: |
@@ -181,6 +198,9 @@ jobs:
       - name: Compile and validate IPA
         id: package
         timeout-minutes: 100
+        env:
+          CARGO_PROFILE_RELEASE_LTO: ${{ inputs.optimization == 'fat1' && 'fat' || 'thin' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.optimization == 'fat1' && '1' || '8' }}
         shell: bash
         run: |
           set -o pipefail
@@ -191,14 +211,20 @@ jobs:
           s = p.read_text()
           old = 'xcrun lipo -verify_arch arm64 "$bin"'
           assert s.count(old) == 1
-          p.write_text(s.replace(old, 'xcrun lipo "$bin" -verify_arch arm64\nxcrun lipo "$bin" -archs'))
+          s = s.replace(old, 'xcrun lipo "$bin" -verify_arch arm64\nxcrun lipo "$bin" -archs')
+          build = 'cargo build --locked --release --target aarch64-apple-tvos'
+          assert s.count(build) == 1
+          p.write_text(s.replace(build, build + ' --timings'))
           PYTHON
+          echo "Release: opt-level=3 LTO=$CARGO_PROFILE_RELEASE_LTO codegen-units=$CARGO_PROFILE_RELEASE_CODEGEN_UNITS"
           bash tvos/build-ipa.sh 2>&1 | tee "$RUNNER_TEMP/tvos-release.log"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: tvos-release-log
-          path: ${{ runner.temp }}/tvos-release.log
+          path: |
+            ${{ runner.temp }}/tvos-release.log
+            source/target/cargo-timings/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v6
         if: steps.package.outcome == 'success'
@@ -207,11 +233,11 @@ jobs:
           path: source/dist/AeriTV-0.5.1-unsigned.ipa
           if-no-files-found: error
       - uses: actions/cache/save@v4
-        if: always()
+        if: always() && steps.cache_identity.outcome == 'success'
         with:
           path: |
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
             source/target
-          key: aeri-tvos-${{ inputs.runner }}-${{ github.run_id }}
+          key: aeri-tvos-v2-${{ inputs.runner }}-${{ steps.cache_identity.outputs.stamp }}-${{ inputs.optimization }}-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
 
