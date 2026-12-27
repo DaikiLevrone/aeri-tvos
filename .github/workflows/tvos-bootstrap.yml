@@ -173,6 +173,20 @@ jobs:
           rustc --test source/tvos/tests/remote.rs -o "$RUNNER_TEMP/aeri-remote-tests-v4"
           "$RUNNER_TEMP/aeri-remote-tests-v4"
           plutil -p source/tvos/Info.plist
+      - name: Validate native media, Daiki icon and responsive focus
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '317ac231dbefd0b8b5bd2af5070835d8e90888ed62ad967cf1792c81c4236723  tvos-native-fix07.py' | shasum -a 256 -c -
+          echo '6579ecc0d3aca3ba127a983eab4bec1f60944acb366d2386a6403bfb30db173a  daiki-music.png' | shasum -a 256 -c -
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-native-fix07.py
+          sdk="$(xcrun --sdk appletvos --show-sdk-path)"
+          xcrun --sdk appletvos clang -target arm64-apple-tvos17.0 -isysroot "$sdk" -fobjc-arc -fblocks -fsyntax-only source/tvos/native-media.m
+          rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-v5"
+          "$RUNNER_TEMP/aeri-layout-v5"
+          rustc --test source/tvos/tests/remote.rs -o "$RUNNER_TEMP/aeri-remote-v5"
+          "$RUNNER_TEMP/aeri-remote-v5"
+          plutil -p source/tvos/Info.plist
       - name: Fingerprint toolchain and release profile
         id: cache_identity
         shell: bash
