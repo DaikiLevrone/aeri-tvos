@@ -161,6 +161,17 @@ jobs:
           rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-tests"
           "$RUNNER_TEMP/aeri-layout-tests"
           plutil -p source/tvos/Info.plist
+      - name: Validate full-screen geometry, row focus and Daiki branding
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '9c1c79256899dc1c49a3f0e81aef83c2c77ab5e43798b1fb3cf8eb10ce7c44be  tvos-responsive-fix06.py' | shasum -a 256 -c -
+          python3 tvos-responsive-fix06.py
+          rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-responsive-tests"
+          "$RUNNER_TEMP/aeri-responsive-tests"
+          rustc --test source/tvos/tests/remote.rs -o "$RUNNER_TEMP/aeri-remote-tests-v4"
+          "$RUNNER_TEMP/aeri-remote-tests-v4"
+          plutil -p source/tvos/Info.plist
       - name: Fingerprint toolchain and release profile
         id: cache_identity
         shell: bash
