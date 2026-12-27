@@ -139,6 +139,18 @@ jobs:
           assert s.count(old) == 1
           p.write_text(s.replace(old, 'name = "dispatch"\nversion = "0.2.0"\n'))
           PYTHON
+      - name: Validate tvOS startup corrections and compile original app icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '5d34ea63c80ead9522e52ef1f139321bf2e4ac5be2209ea6d1289ef62c94fc2f  tvos-startup-fix04.py' | shasum -a 256 -c -
+          sdk="$(xcrun --sdk appletvos --show-sdk-path)"
+          grep -n 'setNeedsUpdateOfScreenEdgesDeferringSystemGestures' "$sdk/System/Library/Frameworks/UIKit.framework/Headers/UIViewController.h" || true
+          python3 -m venv "$RUNNER_TEMP/icon-venv"
+          "$RUNNER_TEMP/icon-venv/bin/pip" install Pillow==11.3.0
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-startup-fix04.py
+          test -s source/tvos/compiled-assets/Assets.car
+          plutil -p source/tvos/Info.plist
       - name: Check tvOS compilation
         shell: bash
         run: |
