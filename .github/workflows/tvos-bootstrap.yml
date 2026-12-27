@@ -33,6 +33,30 @@ jobs:
           cat aeri-tvos-fix03.patch.b64.part1 aeri-tvos-fix03.patch.b64.part2 | base64 -D > "$RUNNER_TEMP/fix03.gz"
           echo "e176f136d8aaba1774b04b319c9ce98920eabbe9888613a1094c2d7128f1478f  $RUNNER_TEMP/fix03.gz" | shasum -a 256 -c -
           gzip -dc "$RUNNER_TEMP/fix03.gz" | git -C source apply --binary
+      - name: Enable tvOS target in pinned OpenH264
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://static.crates.io/crates/openh264-sys2/openh264-sys2-0.8.1.crate -o "$RUNNER_TEMP/h264.crate"
+          echo "ad97e73d98000c46623ec4719e4fd2d7f79076a75350af8ae3878abf682c071d  $RUNNER_TEMP/h264.crate" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/h264.crate" -C source/vendor
+          cd source
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          p = Path("vendor/openh264-sys2-0.8.1/build.rs")
+          s = p.read_text()
+          assert s.count("    Ios,\n") == 1 and s.count('            "ios" => TargetOs::Ios,\n') == 1
+          p.write_text(s.replace("    Ios,\n", "    Ios,\n    Tvos,\n").replace('            "ios" => TargetOs::Ios,\n', '            "ios" => TargetOs::Ios,\n            "tvos" => TargetOs::Tvos,\n'))
+          p = Path("Cargo.toml")
+          s = p.read_text()
+          assert s.count("[patch.crates-io]\n") == 1
+          p.write_text(s.replace("[patch.crates-io]\n", '[patch.crates-io]\nopenh264-sys2 = { path = "vendor/openh264-sys2-0.8.1" }\n'))
+          p = Path("Cargo.lock")
+          s = p.read_text()
+          old = 'name = "openh264-sys2"\nversion = "0.8.1"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "ad97e73d98000c46623ec4719e4fd2d7f79076a75350af8ae3878abf682c071d"\n'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, 'name = "openh264-sys2"\nversion = "0.8.1"\n'))
+          PYTHON
       - name: Select newest available Xcode 26 SDK
         shell: bash
         run: |
