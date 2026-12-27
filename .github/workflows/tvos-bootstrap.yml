@@ -26,6 +26,15 @@ jobs:
           git clone --depth 1 --branch v0.5.1 https://github.com/grapedjuice/aeri.git source
           test "$(git -C source rev-parse HEAD)" = 9edd79e2eb8d21ddca6b1c97feac8d15ef797f75
           gzip -dc aeri-tvos-0.5.1.patch.gz | git -C source apply --binary
+          base64 -D < aeri-tvos-fix02.patch.b64 > "$RUNNER_TEMP/fix02.gz"
+          echo "daecffbca530955bb8a4a9b06d0132188e2b701122fa84f63e1b6553c5b47f6f  $RUNNER_TEMP/fix02.gz" | shasum -a 256 -c -
+          gzip -dc "$RUNNER_TEMP/fix02.gz" | git -C source apply --binary
+      - name: Select newest available Xcode 26 SDK
+        shell: bash
+        run: |
+          if [[ -d /Applications/Xcode_26.3.app/Contents/Developer ]]; then
+            echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
+          fi
       - name: Check SDK and install Rust tvOS target
         run: |
           xcodebuild -version
@@ -33,8 +42,31 @@ jobs:
           rustup install stable --profile minimal
           rustup default stable
           rustup target add aarch64-apple-tvos
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            source/target
+          key: aeri-tvos-${{ inputs.runner }}-${{ github.run_id }}
+          restore-keys: aeri-tvos-${{ inputs.runner }}-
+      - name: Check tvOS compilation
+        shell: bash
+        run: |
+          export SDKROOT="$(xcrun --sdk appletvos --show-sdk-path)"
+          export TVOS_DEPLOYMENT_TARGET=17.0
+          cd source
+          cargo check --locked --target aarch64-apple-tvos
       - name: Compile and validate IPA
         run: cd source && bash tvos/build-ipa.sh
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            source/target
+          key: aeri-tvos-${{ inputs.runner }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v6
         with:
           name: AeriTV-0.5.1-unsigned
