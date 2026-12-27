@@ -7,9 +7,10 @@ on:
         type: choice
         options:
           - macos-15-intel
+          - macos-26-intel
           - macos-15
           - macos-26
-        default: macos-15-intel
+        default: macos-26-intel
 permissions:
   contents: read
 jobs:
@@ -29,6 +30,9 @@ jobs:
           base64 -D < aeri-tvos-fix02.patch.b64 > "$RUNNER_TEMP/fix02.gz"
           echo "daecffbca530955bb8a4a9b06d0132188e2b701122fa84f63e1b6553c5b47f6f  $RUNNER_TEMP/fix02.gz" | shasum -a 256 -c -
           gzip -dc "$RUNNER_TEMP/fix02.gz" | git -C source apply --binary
+          cat aeri-tvos-fix03.patch.b64.part1 aeri-tvos-fix03.patch.b64.part2 | base64 -D > "$RUNNER_TEMP/fix03.gz"
+          echo "e176f136d8aaba1774b04b319c9ce98920eabbe9888613a1094c2d7128f1478f  $RUNNER_TEMP/fix03.gz" | shasum -a 256 -c -
+          gzip -dc "$RUNNER_TEMP/fix03.gz" | git -C source apply --binary
       - name: Select newest available Xcode 26 SDK
         shell: bash
         run: |
