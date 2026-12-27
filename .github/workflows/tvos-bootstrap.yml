@@ -177,7 +177,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo '317ac231dbefd0b8b5bd2af5070835d8e90888ed62ad967cf1792c81c4236723  tvos-native-fix07.py' | shasum -a 256 -c -
+          echo '5044fb994f4380eb4e9e251569a075fd479974a494b468944f45e0a38f99bdfb  tvos-native-fix07.py' | shasum -a 256 -c -
           echo '6579ecc0d3aca3ba127a983eab4bec1f60944acb366d2386a6403bfb30db173a  daiki-music.png' | shasum -a 256 -c -
           "$RUNNER_TEMP/icon-venv/bin/python" tvos-native-fix07.py
           sdk="$(xcrun --sdk appletvos --show-sdk-path)"
@@ -187,6 +187,14 @@ jobs:
           rustc --test source/tvos/tests/remote.rs -o "$RUNNER_TEMP/aeri-remote-v5"
           "$RUNNER_TEMP/aeri-remote-v5"
           plutil -p source/tvos/Info.plist
+      - name: Probe tvOS Simulator for future visual previews
+        shell: bash
+        continue-on-error: true
+        run: |
+          xcrun simctl list runtimes | grep -i tvOS || true
+          xcrun simctl list devices available | grep -i -A 3 'tvOS' || true
+          xcrun --sdk appletvsimulator --show-sdk-path || true
+          rustup target list | grep 'apple-tvos' || true
       - name: Fingerprint toolchain and release profile
         id: cache_identity
         shell: bash
