@@ -109,6 +109,36 @@ jobs:
             source/target
           key: aeri-tvos-${{ inputs.runner }}-${{ github.run_id }}
           restore-keys: aeri-tvos-${{ inputs.runner }}-
+      - name: Use libSystem for legacy dispatch on tvOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$(xcrun --sdk appletvos --show-sdk-path)"
+          printf '#include <dispatch/dispatch.h>\nint main(void){return dispatch_get_main_queue()==0;}\n' > "$RUNNER_TEMP/tvos-dispatch.c"
+          xcrun --sdk appletvos clang -target arm64-apple-tvos17.0 -isysroot "$sdk" "$RUNNER_TEMP/tvos-dispatch.c" -lSystem -o "$RUNNER_TEMP/tvos-dispatch-test"
+          xcrun vtool -show-build "$RUNNER_TEMP/tvos-dispatch-test"
+          curl -fsSL https://static.crates.io/crates/dispatch/dispatch-0.2.0.crate -o "$RUNNER_TEMP/dispatch.crate"
+          echo "bd0c93bb4b0c6d9b77f4435b0ae98c24d17f1c45b2ff844c6151a07256ca923b  $RUNNER_TEMP/dispatch.crate" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/dispatch.crate" -C source/vendor
+          cd source
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          p = Path("vendor/dispatch-0.2.0/src/ffi.rs")
+          s = p.read_text()
+          old = 'any(target_os = "macos", target_os = "ios")'
+          assert s.count(old) == 2
+          p.write_text(s.replace(old, 'target_vendor = "apple"'))
+          p = Path("Cargo.toml")
+          s = p.read_text()
+          old = '[patch.crates-io]\n'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, old + 'dispatch = { path = "vendor/dispatch-0.2.0" }\n'))
+          p = Path("Cargo.lock")
+          s = p.read_text()
+          old = 'name = "dispatch"\nversion = "0.2.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "bd0c93bb4b0c6d9b77f4435b0ae98c24d17f1c45b2ff844c6151a07256ca923b"\n'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, 'name = "dispatch"\nversion = "0.2.0"\n'))
+          PYTHON
       - name: Check tvOS compilation
         shell: bash
         run: |
@@ -125,24 +155,6 @@ jobs:
             ${{ runner.temp }}/tvos-check.log
             source/Cargo.lock
           if-no-files-found: ignore
-      - name: Validate Apple tvOS system dispatch linking
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk="$(xcrun --sdk appletvos --show-sdk-path)"
-          find "$sdk/usr/lib" -name '*dispatch*.tbd' -print
-          test -f "$sdk/usr/lib/system/libdispatch.tbd"
-          printf '#include <dispatch/dispatch.h>\nint main(void){return dispatch_get_main_queue()==0;}\n' > "$RUNNER_TEMP/tvos-dispatch.c"
-          xcrun --sdk appletvos clang -target arm64-apple-tvos17.0 -isysroot "$sdk" -L"$sdk/usr/lib/system" "$RUNNER_TEMP/tvos-dispatch.c" -ldispatch -o "$RUNNER_TEMP/tvos-dispatch-test"
-          xcrun vtool -show-build "$RUNNER_TEMP/tvos-dispatch-test"
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          p = Path("source/tvos/build-ipa.sh")
-          s = p.read_text()
-          old = "cargo build --locked --release --target aarch64-apple-tvos"
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, 'cargo rustc --locked --release --target aarch64-apple-tvos --bin ytm-rs -- -L native="$SDKROOT/usr/lib/system"'))
-          PYTHON
       - name: Compile and validate IPA
         id: package
         timeout-minutes: 100
