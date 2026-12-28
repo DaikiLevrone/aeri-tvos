@@ -299,3 +299,134 @@ final class DaikiTopShelfProvider: TVTopShelfContentProvider {
     subprocess.run(["xcrun","vtool","-show-build",str(ext/"DaikiTopShelf")],check=True)
     edit("tvos/build-ipa.sh", 'cp LICENSE "$app/LICENSE"', 'cp LICENSE "$app/LICENSE"\nmkdir -p "$app/PlugIns"\ncp -R tvos/DaikiTopShelf.appex "$app/PlugIns/"\ntest -s "$app/PlugIns/DaikiTopShelf.appex/preview.mp4"')
     print("Verified native Top Shelf extension, silent branded animation and layered assets")
+
+
+# Build 9: deterministic TV focus zones, native audio timing and lyrics controls.
+p=root/"src/tvos_layout.rs"
+s=p.read_text(encoding="utf-8")
+s+="""
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub enum HomeZone { Header, #[default] Cards, Mini }
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct HomeCursor { pub row:usize,pub col:usize,pub zone:HomeZone,pub pending:bool }
+impl Default for HomeCursor {fn default()->Self{Self{row:0,col:0,zone:HomeZone::Cards,pending:true}}}
+pub fn move_home(mut c:HomeCursor,d:Direction,counts:&[usize])->HomeCursor{
+ if counts.is_empty(){c.zone=if d==Direction::Down{HomeZone::Mini}else{HomeZone::Header};c.pending=true;return c}
+ c.row=c.row.min(counts.len()-1);c.col=c.col.min(counts[c.row].saturating_sub(1));
+ match(c.zone,d){
+  (HomeZone::Header,Direction::Down)=>c.zone=HomeZone::Cards,
+  (HomeZone::Mini,Direction::Up)=>c.zone=HomeZone::Cards,
+  (HomeZone::Cards,Direction::Right)=>c.col=(c.col+1).min(counts[c.row].saturating_sub(1)),
+  (HomeZone::Cards,Direction::Left)=>c.col=c.col.saturating_sub(1),
+  (HomeZone::Cards,Direction::Up) if c.row==0=>c.zone=HomeZone::Header,
+  (HomeZone::Cards,Direction::Up)=>c.row-=1,
+  (HomeZone::Cards,Direction::Down) if c.row+1>=counts.len()=>c.zone=HomeZone::Mini,
+  (HomeZone::Cards,Direction::Down)=>c.row+=1,
+  _=>{}
+ }
+ c.col=c.col.min(counts[c.row].saturating_sub(1));c.pending=true;c
+}
+pub fn compensated_latency_ms(estimated:u64,limiter:u64,output:f64,io:f64)->u64{
+ if !output.is_finite()||!io.is_finite()||output<0.0||io<=0.0||output>5.0||io>1.0{return estimated}
+ let configured=estimated.saturating_sub(limiter+10);
+ let buffer=configured.max((io*1000.0).round() as u64);
+ buffer+(output*1000.0).round() as u64+limiter
+}
+#[cfg(test)]
+mod tv9_tests{
+ use super::*;
+ #[test] fn rows_and_mini(){let n=[7,2,4];let mut c=HomeCursor{col:6,..Default::default()};c=move_home(c,Direction::Down,&n);assert_eq!((c.row,c.col),(1,1));c=move_home(c,Direction::Down,&n);assert_eq!((c.row,c.col),(2,1));c=move_home(c,Direction::Down,&n);assert_eq!(c.zone,HomeZone::Mini);c=move_home(c,Direction::Up,&n);assert_eq!((c.zone,c.row,c.col),(HomeZone::Cards,2,1));}
+ #[test] fn header_edge(){let mut c=HomeCursor::default();c=move_home(c,Direction::Up,&[5]);assert_eq!(c.zone,HomeZone::Header);c=move_home(c,Direction::Down,&[5]);assert_eq!(c.zone,HomeZone::Cards);}
+ #[test] fn native_latency(){assert_eq!(compensated_latency_ms(65,5,0.025,0.01),80);assert_eq!(compensated_latency_ms(65,5,2.0,0.02),2055);assert_eq!(compensated_latency_ms(65,5,f64::NAN,0.01),65);}
+}
+"""
+p.write_text(s,encoding="utf-8")
+p="src/ui/pages.rs"
+edit(p,'    let card_px = ((ui.available_width()-72.0)/4.5).clamp(150.0,260.0);','    let card_px = ((ui.available_width()-72.0)/4.5).clamp(150.0,260.0);\n    let cursor=super::tv_navigation::home_cursor(ui.ctx());\n    let mut counts=Vec::new();')
+edit(p,'        if cards.is_empty(){continue;}\n        ui.add_space(22.0);','        if cards.is_empty(){continue;}\n        let row=counts.len();counts.push(cards.len());\n        let selected=cursor.zone==crate::tvos_layout::HomeZone::Cards&&row==cursor.row;\n        let start=ui.cursor().top();\n        ui.add_space(22.0);')
+edit(p,"""        egui::ScrollArea::horizontal().id_salt(id)\n            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)\n            .auto_shrink([false,true]).show(ui,|ui|{\n                ui.horizontal(|ui|{\n                    ui.spacing_mut().item_spacing.x=18.0;\n                    for c in &cards {\n                        widgets::tv_home_card(ui,c,card_px,&mut app.actions);\n                    }\n                });\n            });""","""        let mut strip=egui::ScrollArea::horizontal().id_salt(id)\n            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).auto_shrink([false,true]);\n        if selected&&cursor.pending{\n            let x=cursor.col as f32*(card_px+18.0)-(ui.available_width()-card_px)*0.5;\n            strip=strip.horizontal_scroll_offset(x.max(0.0));\n        }\n        strip.show(ui,|ui|{\n            ui.horizontal(|ui|{\n                ui.spacing_mut().item_spacing.x=18.0;\n                for (col,c) in cards.iter().enumerate(){\n                    widgets::tv_home_card(ui,c,card_px,selected&&col==cursor.col,selected&&cursor.pending&&col==cursor.col,&mut app.actions);\n                }\n            });\n        });\n        if selected&&cursor.pending{\n            ui.scroll_to_rect(Rect::from_min_max(pos2(ui.max_rect().left(),start),pos2(ui.max_rect().right(),ui.cursor().top())),Some(egui::Align::Center));\n            super::tv_navigation::clear_home_pending(ui.ctx());\n        }""")
+edit(p,'    if h.loading_more.is_some(){widgets::skeleton(ui,now,1,CARD);}','    super::tv_navigation::home_counts(ui.ctx(),counts);\n    if h.loading_more.is_some(){widgets::skeleton(ui,now,1,CARD);}')
+p="src/ui/widgets.rs"
+edit(p,'pub(super) fn tv_home_card(ui:&mut Ui,c:&Card,width:f32,acts:&mut Vec<Action>){','pub(super) fn tv_home_card(ui:&mut Ui,c:&Card,width:f32,selected:bool,jump:bool,acts:&mut Vec<Action>){')
+edit(p,'    if resp.gained_focus(){resp.scroll_to_me(None);}\n    if !ui.is_rect_visible(rect){return;}','    if jump{resp.request_focus();resp.scroll_to_me(None);}\n    if selected&&super::tv_navigation::take_home_activate(ui.ctx()){acts.push(Action::Open(c.target.clone()));}\n    if !ui.is_rect_visible(rect){return;}')
+edit(p,'    focus_ring(ui,&resp,img,radius);','    if matches!(c.target,Target::Song(_)){super::tv_navigation::cover_mark(ui,img);}\n    if selected{ui.painter().rect_stroke(img.shrink(1.0),radius,egui::Stroke::new(2.0,Color32::WHITE),egui::StrokeKind::Inside);ui.ctx().data_mut(|d|d.insert_temp(egui::Id::new("tvos-painted-focus"),resp.id));}\n    focus_ring(ui,&resp,img,radius);')
+p="src/ui/shell.rs"
+edit(p,'    if cfg!(target_os = "tvos") { widgets::focus_ring(ui, &presp, pr, 23.0); }','    #[cfg(target_os = "tvos")]\n    super::tv_navigation::focus_mini(ui.ctx(),&presp);\n    if cfg!(target_os = "tvos") { widgets::focus_ring(ui, &presp, pr, 23.0); }')
+p="src/ui/mod.rs"
+edit(p,'        #[cfg(target_os = "tvos")]\n        {\n            let pages = theme::set_mode(&ctx, bar_light);','        #[cfg(target_os = "tvos")]\n        if !self.settings_open && !(self.np_open && self.np_tab==NpTab::Lyrics) {\n            let pages = theme::set_mode(&ctx, bar_light);')
+edit(p,'        pages::settings_sheet(self, &ctx, screen.with_max_y(screen.bottom() - under_bar));','        #[cfg(not(target_os = "tvos"))]\n        pages::settings_sheet(self, &ctx, screen.with_max_y(screen.bottom() - under_bar));\n        #[cfg(target_os = "tvos")]\n        tv_navigation::settings(self,&ctx);')
+edit(p,'            let mut direct = false;\n            raw.events.retain','            let held_down=raw.events.iter().any(|e|matches!(e,egui::Event::Key{key:egui::Key::ArrowDown,pressed:true,repeat:true,..}));\n            let mut direct = false;\n            raw.events.retain')
+edit(p,'            ctx.data_mut(|d| {\n                d.insert_temp(last_arrow, last);','            tv_navigation::route_remote(self,ctx,raw,held_down);\n            ctx.data_mut(|d| {\n                d.insert_temp(last_arrow, last);')
+p="src/ui/nowplaying.rs"
+edit(p,'    let content_h = if app.fullscreen { screen.height() } else { screen.height() - app.bar_height() };','    let content_h = if app.fullscreen || (cfg!(target_os = "tvos")&&app.np_tab==NpTab::Lyrics) { screen.height() } else { screen.height() - app.bar_height() };')
+edit(p,'fn body(app: &mut App, ui: &mut Ui, now: f64) {',"""#[cfg(target_os = "tvos")]\nfn tv_lyrics_body(app:&mut App,ui:&mut Ui,now:f64){\n    let Some(track)=app.current().cloned() else{return};\n    let area=ui.max_rect().shrink2(vec2(18.0,8.0));\n    let left=area.with_max_x(area.left()+area.width()*0.43);\n    let right=area.with_min_x(left.right()+46.0);\n    let side=(left.width()*0.8).min(area.height()*0.57);\n    let art=Rect::from_center_size(pos2(left.center().x,left.top()+side*0.5+16.0),Vec2::splat(side));\n    widgets::paint_song_cover(ui,art,&track,15.0);\n    super::tv_navigation::cover_mark(ui,art);\n    let title=widgets::galley_wrapped(ui,&track.title,theme::bold(24.0),theme::text(),left.width()-22.0,2);\n    let y=art.bottom()+20.0;\n    ui.painter().galley(pos2(left.center().x-title.size().x*0.5,y),title.clone(),theme::text());\n    let artist=track.artist_line();\n    let ag=widgets::galley_wrapped(ui,&artist,theme::regular(18.0),theme::text_dim(),left.width()-22.0,1);\n    ui.painter().galley(pos2(left.center().x-ag.size().x*0.5,y+title.size().y+5.0),ag,theme::text_dim());\n    let mut controls=ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(left.center().x-125.0,(art.bottom()+100.0).min(area.bottom()-65.0)),vec2(250.0,52.0))));\n    super::tv_navigation::playback_controls(app,&mut controls);\n    let mut lyrics=ui.new_child(egui::UiBuilder::new().max_rect(right));\n    lyrics.set_clip_rect(right.intersect(ui.clip_rect()));\n    lyrics_panel(app,&mut lyrics,right,now,false);\n}\nfn body(app: &mut App, ui: &mut Ui, now: f64) {\n    #[cfg(target_os = "tvos")]\n    if app.np_tab==NpTab::Lyrics && app.shown_video().is_none(){tv_lyrics_body(app,ui,now);return;}""")
+# Unsynced text has no seek timestamps; enable up/down scroll rather than invent time.
+edit(p,'    let pos = app.lyric_clock.tick(pos, playing, now, app.audio.status.speed() as f64);','    let pos = app.lyric_clock.tick(pos.max(0.0), playing, now, app.audio.status.speed() as f64);')
+p="src/ui/karaoke.rs"
+edit(p,'        let user = f.now < self.user_until;\n\n        // Scroll animations: per line, eased from where it was.',"""        #[cfg(target_os = "tvos")]
+        let (tv_selected,tv_seek)=if !f.soft && lines_n>0 && super::tv_navigation::lyric_zone(&ctx)==super::tv_navigation::LyricZone::Lyrics {
+            let key=egui::Id::new("daiki-tv-lyrics-selected");
+            let cmd=super::tv_navigation::take_lyric_command(&ctx);
+            let mut chosen=ctx.data(|d|d.get_temp::<(u64,usize)>(key)).filter(|(k,_)|*k==f.key).map(|(_,i)|i);
+            if cmd.resume{chosen=None;self.user_until=0.0;}
+            if cmd.step!=0{
+                let base=chosen.or_else(||active.last().copied()).unwrap_or(0).min(lines_n-1);
+                let step=cmd.step.signum();
+                let mut n=base as i32+step;
+                while n>=0&&(n as usize)<lines_n&&layout.blocks[n as usize].instrumental{n+=step;}
+                chosen=Some(if n<0||n as usize>=lines_n{base}else{n as usize});
+            }
+            let mut seek=None;
+            if cmd.seek{
+                if let Some(i)=chosen.filter(|&i|i<lines_n){
+                    if let Some(li)=layout.blocks[i].line{seek=Some(f.lyrics.lines[li].start as f64/1000.0);}
+                }
+                chosen=None;self.user_until=0.0;
+            }
+            if let Some(i)=chosen.filter(|&i|i<lines_n){
+                if cmd.step!=0{
+                    self.scroll_top=(layout.blocks[i].top+layout.blocks[i].height*0.5+layout.pad_top-view_h*0.5).clamp(0.0,max_scroll);
+                    self.scrolls.clear();self.scroll_set=true;self.coast=0.0;
+                }
+                self.user_until=f.now+30.0;
+                ctx.data_mut(|d|d.insert_temp(key,(f.key,i)));
+            }else{ctx.data_mut(|d|d.remove::<(u64,usize)>(key));}
+            super::tv_navigation::tvar_manual(&ctx,chosen.is_some());
+            (chosen,seek)
+        }else{(None,None)};
+        let user = f.now < self.user_until;
+
+        // Scroll animations: per line, eased from where it was.""")
+edit(p,'        let mut seek = None;\n        let mut copied', '        let mut seek = None;\n        #[cfg(target_os = "tvos")]\n        { seek=tv_seek; }\n        let mut copied')
+edit(p,'            let block_rect = Rect::from_min_size(pos2(x0, top), vec2(line_w, b.height));','            let block_rect = Rect::from_min_size(pos2(x0, top), vec2(line_w, b.height));\n            #[cfg(target_os = "tvos")]\n            if tv_selected==Some(i){let hit=block_rect.intersect(rect);painter.rect_filled(hit,12.0,Color32::from_white_alpha(25));painter.rect_stroke(hit.shrink(1.0),12.0,egui::Stroke::new(1.0,Color32::from_white_alpha(140)),egui::StrokeKind::Inside);}')
+p="src/audio.rs"
+edit(p,'        if self.cast_clock.load(Ordering::Relaxed) || self.elsewhere().is_some() { Duration::ZERO } else { self.output_latency() }',"""        if self.cast_clock.load(Ordering::Relaxed) || self.elsewhere().is_some() { return Duration::ZERO; }\n        #[cfg(target_os = "tvos")]\n        {\n            unsafe extern "C" {fn daiki_audio_latency(output:*mut f64,buffer:*mut f64);}\n            static CACHE:std::sync::Mutex<Option<(Instant,f64,f64)>>=std::sync::Mutex::new(None);\n            let mut c=CACHE.lock().unwrap();\n            if c.as_ref().is_none_or(|(at,..)|at.elapsed()>Duration::from_secs(1)){\n                let(mut out,mut io)=(0.0,0.0);unsafe{daiki_audio_latency(&mut out,&mut io)};\n                *c=Some((Instant::now(),out,io));\n            }\n            let (_,out,io)=c.as_ref().copied().unwrap();\n            let ms=crate::tvos_layout::compensated_latency_ms(self.latency_ms.load(Ordering::Relaxed) as u64,limiter::LOOKAHEAD_MS as u64,out,io);\n            return Duration::from_millis(ms).mul_f32(self.own_speed());\n        }\n        #[cfg(not(target_os = "tvos"))]\n        self.output_latency()""")
+p=root/"tvos/native-media.m";s=p.read_text(encoding="utf-8")
+s+="""
+void daiki_audio_latency(double *output,double *buffer) {
+    @autoreleasepool {
+        AVAudioSession *session=AVAudioSession.sharedInstance;
+        *output=session.outputLatency;
+        *buffer=session.IOBufferDuration;
+    }
+}
+"""
+p.write_text(s,encoding="utf-8")
+edit("src/ui/actions.rs",'                self.seek_to(Duration::from_secs_f32(secs.max(0.0)));\n                self.lyric_view.resume();','                self.seek_to(Duration::from_secs_f32(secs.max(0.0)));\n                #[cfg(target_os = "tvos")]\n                {self.lyric_clock=Default::default();}\n                self.lyric_view.resume();')
+p=root/"tvos/Info.plist";v=plistlib.loads(p.read_bytes());assert v["CFBundleVersion"]=="8";v["CFBundleVersion"]="9";p.write_bytes(plistlib.dumps(v,sort_keys=False))
+if sys.platform=="darwin":
+    ep=root/"tvos/DaikiTopShelf.appex/Info.plist";e=plistlib.loads(ep.read_bytes());assert e["CFBundleVersion"]=="8";e["CFBundleVersion"]="9";ep.write_bytes(plistlib.dumps(e,sort_keys=False))
+print("Build9 explicit focus zones, native output timing and user calibration")
+
+
+# Complete TV navigation: accessible direct Mini shortcut, unsynced reading, native
+# playback progress, and draw the watermark on all sufficiently large song artwork.
+p="src/ui/widgets.rs"
+edit(p,'    if matches!(c.target,Target::Song(_)){super::tv_navigation::cover_mark(ui,img);}\n','')
+edit(p,'    match file_cover(ui, t, px) {\n        Some((texture, uv)) => {\n            paint_texture(ui, texture, rect, radius, Rect::from_center_size(uv.center(), uv.size() / zoom.max(1.0)), Color32::WHITE);\n            true\n        }\n        None => cover_px_shown(ui, rect, &t.thumbs, radius, zoom, px, false),\n    }','    let shown=match file_cover(ui, t, px) {\n        Some((texture, uv)) => {\n            paint_texture(ui, texture, rect, radius, Rect::from_center_size(uv.center(), uv.size() / zoom.max(1.0)), Color32::WHITE);\n            true\n        }\n        None => cover_px_shown(ui, rect, &t.thumbs, radius, zoom, px, false),\n    };\n    #[cfg(target_os = "tvos")]\n    if shown&&rect.width()>=110.0&&rect.height()>=110.0{super::tv_navigation::cover_mark(ui,rect);}\n    shown')
+p="src/ui/nowplaying.rs"
+edit(p,'    super::tv_navigation::cover_mark(ui,art);\n','')
+edit(p,'    let side=(left.width()*0.8).min(area.height()*0.57);','    let side=(left.width()*0.8).min(area.height()*0.51);')
+edit(p,'    let mut controls=ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(left.center().x-125.0,(art.bottom()+100.0).min(area.bottom()-65.0)),vec2(250.0,52.0))));',"""    let bar_y=(art.bottom()+90.0).min(area.bottom()-92.0);\n    let bar=Rect::from_center_size(pos2(left.center().x,bar_y),vec2(left.width()*0.74,4.0));\n    let total=app.audio.status.duration().map_or(0.0,|d|d.as_secs_f32());\n    let heard=(app.audio.status.position_smooth().as_secs_f32()-app.audio.status.lyric_latency().as_secs_f32()).clamp(0.0,total.max(0.0));\n    let frac=if total>0.0{heard/total}else{0.0};\n    ui.painter().rect_filled(bar,2.0,Color32::from_white_alpha(45));\n    ui.painter().rect_filled(bar.with_max_x(bar.left()+bar.width()*frac),2.0,Color32::from_white_alpha(220));\n    let time=|v:f32|format!("{:02}:{:02}",v as u32/60,v as u32%60);\n    ui.painter().text(pos2(bar.left(),bar.bottom()+8.0),egui::Align2::LEFT_TOP,time(heard),theme::regular(13.0),theme::text_dim());\n    ui.painter().text(pos2(bar.right(),bar.bottom()+8.0),egui::Align2::RIGHT_TOP,time(total),theme::regular(13.0),theme::text_dim());\n    let mut controls=ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(left.center().x-125.0,(bar_y+30.0).min(area.bottom()-58.0)),vec2(250.0,52.0))));""")
+edit(p,'    egui::ScrollArea::vertical().id_salt("plain-lyrics").auto_shrink(false).show(&mut child, |ui| {',"""    let mut scroll=egui::ScrollArea::vertical().id_salt("plain-lyrics").auto_shrink(false);\n    #[cfg(target_os = "tvos")]\n    {\n        let command=super::tv_navigation::take_lyric_command(child.ctx());\n        let key=egui::Id::new(("tv-plain-lyrics-offset",id));\n        if command.step!=0{let at=child.ctx().data(|d|d.get_temp::<f32>(key)).unwrap_or(0.0);scroll=scroll.vertical_scroll_offset((at+command.step as f32*70.0).max(0.0));}\n    }\n    let out=scroll.show(&mut child, |ui| {""")
+edit(p,'        ui.add_space(80.0);\n    });\n    copied_toast(app, copied);','        ui.add_space(80.0);\n    });\n    #[cfg(target_os = "tvos")]\n    child.ctx().data_mut(|d|d.insert_temp(egui::Id::new(("tv-plain-lyrics-offset",id)),out.state.clamped_offset().y));\n    copied_toast(app, copied);')
