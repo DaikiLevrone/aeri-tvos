@@ -206,9 +206,9 @@ jobs:
           set -euo pipefail
           echo '97ac8b8b00e44bb3a317bd2336ad6a6595b783cce5af3d45ee74d96a9b5b1a45  google-tv09.rs' | shasum -a 256 -c -
           echo 'f00d133eb2edf3be6ad7372e0403b14f1e4b31fb52debc319ef359920238c838  google-protocol09.rs' | shasum -a 256 -c -
-          echo '8cfc1449b4f781bdd97ed8ec901c5d784107ebc4648e77b8340a5dee2d9f0ee1  tv-navigation09.rs' | shasum -a 256 -c -
-          echo 'cca68270576b700b6459b3cfe2c559b9f286495546bb0b8b96668c6c6a247808  tvos-tvfirst-fix09.py' | shasum -a 256 -c -
-          echo '8d14e0d93a67cbc70bbcc3a93ac07e555868eca6f72d9dbdc692b57d18590e4f  tvos-layout-regression09.py' | shasum -a 256 -c -
+          echo 'ee7fb91e137adaa2e7ad8c86f495598bf046631f43634961a0a614d399da81fa  tv-navigation09.rs' | shasum -a 256 -c -
+          echo 'c687be4b5766a414d69afbd74444aaf14c9134164a2be403cab5f2b95c0e9bb5  tvos-tvfirst-fix09.py' | shasum -a 256 -c -
+          echo 'a48b98aaf473c93d25e5e089420040f8733e5c44522608202aac3b337124bbe0  tvos-layout-regression09.py' | shasum -a 256 -c -
           if python3 tvos-layout-regression09.py; then echo 'Regression checks should fail before fix'; exit 1; fi
           echo '5501612701ab9224e04ad8c0e0126c8086a2e8d97431e5e8982c3a69111a00c8  daiki-new-logo.png' | shasum -a 256 -c -
           "$RUNNER_TEMP/icon-venv/bin/pip" install --disable-pip-version-check imageio-ffmpeg
