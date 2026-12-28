@@ -54,9 +54,7 @@ assert 'let width=' not in old
 items=[("DJ Mixes","dj mixes",(36,145,93)),("Éxitos","éxitos música",(220,163,20)),("Charts","charts música",(140,151,25)),("Hip-hop/rap","hip hop music",(55,83,168)),("Latinoamérica","música latinoamericana",(230,66,92)),("Pop latino","pop latino",(185,61,129)),("Urbano latino","urbano latino",(174,32,83)),("Pop","pop music",(100,53,130)),("Rock","rock music",(127,56,46)),("Electrónica","electronic music",(42,105,102)),("Jazz","jazz music",(22,132,146)),("Indie","indie music",(43,139,102)),("Metal","metal music",(153,55,54)),("Rock clásico","classic rock",(169,69,40)),("Concentración","focus music",(97,72,33)),("Motivación","motivational music",(121,32,65)),("R&B","rhythm and blues",(110,57,93)),("Décadas","music decades",(183,150,55)),("K-pop","k pop music",(183,40,141)),("Clásica","música clásica",(109,90,52)),("Cine, TV y teatro","film soundtrack",(106,65,177)),("Radio","radio música",(208,36,65)),("Música cristiana","música cristiana",(22,139,141)),("Relajación","relaxing music",(43,82,109))]
 new='      let categories=['+','.join('("'+name+'","'+q+'",Color32::from_rgb('+','.join(map(str,rgb))+'))' for name,q,rgb in items)+'];'
 s=s[:start]+new+s[end:]
-anchor="let (r,response)=ui.allocate_exact_size(vec2(width,108.),Sense::click());"
-assert s.count(anchor)==1
-s=s.replace(anchor,"let (r,response)=ui.allocate_exact_size(vec2(width,width*0.56),Sense::click());",1)
+assert "let (slot,response)=ui.allocate_exact_size(vec2(width,width*0.5625),Sense::click());" in s
 p.write_text(s,encoding="utf-8",newline="\n")
 edit("src/ui/pages.rs",[
  ('    let rows=Rows::new(app,now);\n    if library{','''    let reference_section=match q{"karaoke canciones"=>Some("A cantar"),"vídeos musicales"=>Some("Vídeos musicales"),"radio música"=>Some("Radio"),_=>None};

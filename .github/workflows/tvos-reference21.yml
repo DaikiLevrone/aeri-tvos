@@ -112,7 +112,7 @@ jobs:
           if python3 regression20.py; then echo 'V20 regression must fail before patch'; exit 1; fi
           python3 tvos-repair20.py
           python3 regression20.py
-          echo 'b797930f04ab003750cce0348a19d1ff7de32f68456e9f5bab5262d25bfdc9b9  tvos-reference21.py' | shasum -a 256 -c -
+          echo 'e4b688d0075a8f7ad20f1a7c215deb1fe6b229cd17e53b3d34abfa03b525da71  tvos-reference21.py' | shasum -a 256 -c -
           echo '585d42df2e3e5bc7d0da028dd746cddf7ae8852487169ef341020d6fe22a3015  regression21.py' | shasum -a 256 -c -
           if python3 regression21.py; then echo 'V21 regression must fail before patch'; exit 1; fi
           python3 tvos-reference21.py
