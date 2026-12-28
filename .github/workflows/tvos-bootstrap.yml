@@ -219,6 +219,12 @@ jobs:
           if python3 tvos-layout-regression10.py; then echo 'Build10 regression must fail before fix'; exit 1; fi
           "$RUNNER_TEMP/icon-venv/bin/python" tvos-overlay-fix10.py
           python3 tvos-layout-regression10.py
+          echo '183b864ff7028d1974ea554d85d351e4162435d11add8be0c060f0f9721ddcd1  tvos-home-fix11.py' | shasum -a 256 -c -
+          echo 'a0b10da62900768de3fe2f409aa88320b8de3ffc3a3d1d68f7a7331b8df798db  tvos-home-regression11.py' | shasum -a 256 -c -
+          if python3 tvos-home-regression11.py; then echo 'Build11 must fail before fix'; exit 1; fi
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-home-fix11.py
+          python3 tvos-home-regression11.py
+          python3 tvos-layout-regression10.py
           rustc --test source/src/tvos_layout.rs -o "$RUNNER_TEMP/aeri-tv-focus9"
           "$RUNNER_TEMP/aeri-tv-focus9"
           rustc --test source/src/ui/google_protocol.rs -o "$RUNNER_TEMP/aeri-google-protocol"
