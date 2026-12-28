@@ -200,20 +200,22 @@ jobs:
           "$RUNNER_TEMP/aeri-remote-v6"
           rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-v6"
           "$RUNNER_TEMP/aeri-layout-v6"
-      - name: Validate TV-first Home, original adaptive lyrics background and system media
+      - name: Validate TV focus, lyrics timing, settings and system media
         shell: bash
         run: |
           set -euo pipefail
           echo '97ac8b8b00e44bb3a317bd2336ad6a6595b783cce5af3d45ee74d96a9b5b1a45  google-tv09.rs' | shasum -a 256 -c -
           echo 'f00d133eb2edf3be6ad7372e0403b14f1e4b31fb52debc319ef359920238c838  google-protocol09.rs' | shasum -a 256 -c -
-          echo 'e1b84f2d412a3e77c893f3f541b98b7f6d23705eae4840bf5d51fd4a370c3627  tv-navigation09.rs' | shasum -a 256 -c -
-          echo '02407e45acf43f57ace353446b505881bafca9231d2cc876c681d988da955143  tvos-tvfirst-fix09.py' | shasum -a 256 -c -
-          echo '726d8b7c5fc2903ac12d9de19f6af574f742fbfc2ff4386eda8f3b0e19d354cb  tvos-layout-regression09.py' | shasum -a 256 -c -
+          echo '8cfc1449b4f781bdd97ed8ec901c5d784107ebc4648e77b8340a5dee2d9f0ee1  tv-navigation09.rs' | shasum -a 256 -c -
+          echo 'cca68270576b700b6459b3cfe2c559b9f286495546bb0b8b96668c6c6a247808  tvos-tvfirst-fix09.py' | shasum -a 256 -c -
+          echo '8d14e0d93a67cbc70bbcc3a93ac07e555868eca6f72d9dbdc692b57d18590e4f  tvos-layout-regression09.py' | shasum -a 256 -c -
           if python3 tvos-layout-regression09.py; then echo 'Regression checks should fail before fix'; exit 1; fi
           echo '5501612701ab9224e04ad8c0e0126c8086a2e8d97431e5e8982c3a69111a00c8  daiki-new-logo.png' | shasum -a 256 -c -
           "$RUNNER_TEMP/icon-venv/bin/pip" install --disable-pip-version-check imageio-ffmpeg
           "$RUNNER_TEMP/icon-venv/bin/python" tvos-tvfirst-fix09.py
           python3 tvos-layout-regression09.py
+          rustc --test source/src/tvos_layout.rs -o "$RUNNER_TEMP/aeri-tv-focus9"
+          "$RUNNER_TEMP/aeri-tv-focus9"
           rustc --test source/src/ui/google_protocol.rs -o "$RUNNER_TEMP/aeri-google-protocol"
           "$RUNNER_TEMP/aeri-google-protocol"
           sdk="$(xcrun --sdk appletvos --show-sdk-path)"
