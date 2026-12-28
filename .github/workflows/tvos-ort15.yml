@@ -27,7 +27,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ort-venv"
           source "$RUNNER_TEMP/ort-venv/bin/activate"
           pip install --disable-pip-version-check numpy packaging flatbuffers
-          ./build.sh --config Release --use_xcode --build_apple_framework --tvos --apple_sysroot appletvos --osx_arch arm64 --apple_deploy_target 17.0 --build_dir "$RUNNER_TEMP/ort-build" --parallel 4 --skip_tests --use_coreml --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF onnxruntime_ENABLE_CPUINFO=OFF
+          ./build.sh --config Release --use_xcode --build_apple_framework --tvos --apple_sysroot appletvos --osx_arch arm64 --apple_deploy_target 17.0 --build_dir "$RUNNER_TEMP/ort-build" --parallel 4 --skip_tests --use_coreml --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF onnxruntime_ENABLE_CPUINFO=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
           dest="$GITHUB_WORKSPACE/ort-tvos-runtime"
           mkdir -p "$dest"
           framework=$(find "$RUNNER_TEMP/ort-build" -type d -name onnxruntime.framework ! -path '*/static_framework/*' -print -quit)
