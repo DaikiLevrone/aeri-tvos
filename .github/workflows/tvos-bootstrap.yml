@@ -225,6 +225,13 @@ jobs:
           "$RUNNER_TEMP/icon-venv/bin/python" tvos-home-fix11.py
           python3 tvos-home-regression11.py
           python3 tvos-layout-regression10.py
+          echo '59b70d7753fd6675bfd565ca7db45d87704ad856daddbf2bac8a8e820f24abff  tvos-glass-aether-fix12.py' | shasum -a 256 -c -
+          echo 'bd7ee7d66a3423a2ac76dc4e17fb033dde880cee9e94cdc0d231b80af0517af9  tvos-glass-regression12.py' | shasum -a 256 -c -
+          if python3 tvos-glass-regression12.py; then echo 'Build12 must fail before fix'; exit 1; fi
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-glass-aether-fix12.py
+          python3 tvos-glass-regression12.py
+          python3 tvos-home-regression11.py
+          python3 tvos-layout-regression10.py
           rustc --test source/src/tvos_layout.rs -o "$RUNNER_TEMP/aeri-tv-focus9"
           "$RUNNER_TEMP/aeri-tv-focus9"
           rustc --test source/src/ui/google_protocol.rs -o "$RUNNER_TEMP/aeri-google-protocol"
@@ -258,6 +265,10 @@ jobs:
             aeri-tvos-v2-${{ inputs.runner }}-${{ steps.cache_identity.outputs.stamp }}-${{ inputs.optimization }}-${{ hashFiles('source/Cargo.lock') }}-
             aeri-tvos-v2-${{ inputs.runner }}-${{ steps.cache_identity.outputs.stamp }}-${{ inputs.optimization }}-
             aeri-tvos-${{ inputs.runner }}-
+      - name: Build AetherEngine spatial audio framework
+        timeout-minutes: 45
+        shell: bash
+        run: bash source/tvos/build-aether.sh
       - name: Check tvOS compilation
         shell: bash
         run: |
