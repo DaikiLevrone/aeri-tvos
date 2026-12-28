@@ -5,6 +5,30 @@ def read(p):return (root/p).read_text(encoding='utf-8')
 def write(p,s):(root/p).write_text(s,encoding='utf-8',newline='\n')
 def edit(p,a,b):
  s=read(p);assert s.count(a)==1,(p,a[:120],s.count(a));write(p,s.replace(a,b,1))
+# A private one-time logout only when installer explicitly supplies a reset flag.
+edit('src/ui/google_tv.rs','fn configure(s:&mut State,dir:&Path){if !s.configured {if let Some(a)=load(dir).or_else(bundled_client){s.account=a;}s.configured=true;}}',r'''unsafe extern "C"{fn daiki_google_reset_pending()->i32;fn daiki_google_reset_done();}
+fn reset_requested()->bool{
+ #[cfg(target_os="tvos")]
+ {
+  let Some(path)=std::env::current_exe().ok().and_then(|p|p.parent().map(|p|p.join("google-tv-client.json")))else{return false};
+  std::fs::read(path).ok().and_then(|v|serde_json::from_slice::<Value>(&v).ok()).and_then(|v|v.get("reset_session").and_then(Value::as_bool)).unwrap_or(false) && unsafe{daiki_google_reset_pending()!=0}
+ }
+ #[cfg(not(target_os="tvos"))]
+ {false}
+}
+fn configure(s:&mut State,dir:&Path){
+ if s.configured{return}
+ if reset_requested(){
+   let mut a=bundled_client().unwrap_or_default();a.refresh.clear();
+   crate::vault::delete(STORE,dir);
+   if !load(dir).is_some_and(|x|!x.refresh.is_empty()) || save(dir,&a).is_ok(){
+      s.account=a;s.status="Sesión anterior cerrada. Inicia sesión desde cero.".into();
+      unsafe{daiki_google_reset_done();}s.configured=true;return
+   }
+   s.status="No se pudo limpiar el llavero; inténtalo desde Cuenta.".into();
+ }
+ if let Some(a)=load(dir).or_else(bundled_client){s.account=a;}s.configured=true;
+}''')
 # Account: do not let settings steal the modal's selected row or consume its remote.
 p='src/ui/google_tv.rs'
 edit(p,' channel_name:String, personal:Vec<Track>, last_sync:Option<Instant>,',' channel_name:String, personal:Vec<Track>, last_sync:Option<Instant>, focus:usize,')
@@ -190,6 +214,8 @@ p='tvos/native-media.m'
 s=read(p);start=s.index('static UIImage *daikiBrandArtwork(');end=s.index('void daiki_brand_set(',start);s=s[:start]+'static UIImage *daikiBrandArtwork(UIImage *img) { return img; }\n'+s[end:];write(p,s)
 # Native keyboard, ownership and cancellation, no external input capture. User types into UIKit only.
 s=read(p);s+=r'''
+int daiki_google_reset_pending(void){return ![NSUserDefaults.standardUserDefaults boolForKey:@"DaikiGoogleReset15Applied"];}
+void daiki_google_reset_done(void){[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"DaikiGoogleReset15Applied"];}
 static BOOL daikiSearchOpen;
 static NSData *daikiSearchResult;
 static BOOL daikiSearchCancelled;
