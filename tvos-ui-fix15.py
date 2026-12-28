@@ -51,8 +51,8 @@ pub(super) fn route_key(ctx:&egui::Context,key:egui::Key)->bool{
  match key{
   egui::Key::ArrowUp|egui::Key::ArrowLeft=>s.focus=s.focus.saturating_sub(1),
   egui::Key::ArrowDown|egui::Key::ArrowRight=>s.focus=(s.focus+1).min(n.saturating_sub(1)),
-  egui::Key::Enter=>ctx.data_mut(|d|d.insert_temp(egui::Id::new("google-tv-activate"),true)),
-  egui::Key::Escape=>ctx.data_mut(|d|d.insert_temp(egui::Id::new("google-tv-close"),true)),
+  egui::Key::Enter=>{ctx.data_mut(|d|{d.insert_temp(egui::Id::new("google-tv-activate"),true);});},
+  egui::Key::Escape=>{ctx.data_mut(|d|{d.insert_temp(egui::Id::new("google-tv-close"),true);});},
   _=>return false
  }
  ctx.request_repaint();true
