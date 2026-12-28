@@ -10,8 +10,10 @@ checks={
  'empty query never requested':('src/ui/mod.rs',['Page::Search(q) if !q.trim().is_empty()']),
  'empty query page has real recent searches':('src/ui/pages.rs',['if q.trim().is_empty()','app.recent_searches.clone()']),
  'home cards avoid duplicate focus paint':('src/ui/widgets.rs',['if !selected {focus_ring','rect.intersect(ui.clip_rect())']),
+ 'song and grid cards have one selector':('src/ui/widgets.rs',['focus_ring(ui,&resp,rect,rl.radius.max(10.0))','focus_ring(ui,&resp,img,radius)','!cfg!(target_os="tvos") && outline > 0.0']),
  'brand only idle on background':('src/ui/nowplaying.rs',['if !controls && alpha<=0.01 {super::tv_navigation::background_mark']),
  'system artwork original only':('tvos/native-media.m',['static UIImage *daikiBrandArtwork(UIImage *img) { return img; }']),
+ 'private one-time Google reset':('src/ui/google_tv.rs',['reset_session','daiki_google_reset_done','crate::vault::delete(STORE,dir)']),
 }
 bad=[]
 for n,(f,ss) in checks.items():
