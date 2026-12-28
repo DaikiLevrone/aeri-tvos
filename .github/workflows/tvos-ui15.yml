@@ -54,7 +54,7 @@ jobs:
           if python3 regression14.py; then echo 'Build14 regression must fail before fix'; exit 1; fi
           python3 tvos-account-fix14.py
           python3 regression14.py
-          echo '3ee6afe08d05807b06282fd869e4e0cc191990d3372f24709b63b443e805e5ef  tvos-ui-fix15.py' | shasum -a 256 -c -
+          echo 'd432607fc87b2f532a6f99838711a43e938fb3ab9633a42496d6de85ed6d0049  tvos-ui-fix15.py' | shasum -a 256 -c -
           echo 'dae5bb1d82b786060b3f6b1fb07932d28a7626c87f40110f75c4af4ae778c558  ui-regression15.py' | shasum -a 256 -c -
           if python3 ui-regression15.py; then echo "Build15 UI must fail before fix"; exit 1; fi
           python3 tvos-ui-fix15.py
