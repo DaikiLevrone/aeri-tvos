@@ -200,17 +200,19 @@ jobs:
           "$RUNNER_TEMP/aeri-remote-v6"
           rustc --test source/tvos/tests/layout.rs -o "$RUNNER_TEMP/aeri-layout-v6"
           "$RUNNER_TEMP/aeri-layout-v6"
-      - name: Validate TV-first layout, official Google flow and system media
+      - name: Validate TV-first Home, original adaptive lyrics background and system media
         shell: bash
         run: |
           set -euo pipefail
           echo '97ac8b8b00e44bb3a317bd2336ad6a6595b783cce5af3d45ee74d96a9b5b1a45  google-tv09.rs' | shasum -a 256 -c -
           echo 'f00d133eb2edf3be6ad7372e0403b14f1e4b31fb52debc319ef359920238c838  google-protocol09.rs' | shasum -a 256 -c -
-          echo 'adc01e84b04a67cbc138ab9ea583fe39bcb7f2b344e0ac9add69055807bc66e6  tv-navigation09.rs' | shasum -a 256 -c -
-          echo 'e6020221f3e0f1d801563dc85420ea9641386a27a1012ff913ca5f60a3c61be9  tvos-tvfirst-fix09.py' | shasum -a 256 -c -
-          echo '38dfa2f2281427de1c3b67e03e89c0b183fad476e533c42a9ff1c46b2b0551e3  tvos-layout-regression09.py' | shasum -a 256 -c -
+          echo 'e1b84f2d412a3e77c893f3f541b98b7f6d23705eae4840bf5d51fd4a370c3627  tv-navigation09.rs' | shasum -a 256 -c -
+          echo '02407e45acf43f57ace353446b505881bafca9231d2cc876c681d988da955143  tvos-tvfirst-fix09.py' | shasum -a 256 -c -
+          echo '726d8b7c5fc2903ac12d9de19f6af574f742fbfc2ff4386eda8f3b0e19d354cb  tvos-layout-regression09.py' | shasum -a 256 -c -
           if python3 tvos-layout-regression09.py; then echo 'Regression checks should fail before fix'; exit 1; fi
-          python3 tvos-tvfirst-fix09.py
+          echo '5501612701ab9224e04ad8c0e0126c8086a2e8d97431e5e8982c3a69111a00c8  daiki-new-logo.png' | shasum -a 256 -c -
+          "$RUNNER_TEMP/icon-venv/bin/pip" install --disable-pip-version-check imageio-ffmpeg
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-tvfirst-fix09.py
           python3 tvos-layout-regression09.py
           rustc --test source/src/ui/google_protocol.rs -o "$RUNNER_TEMP/aeri-google-protocol"
           "$RUNNER_TEMP/aeri-google-protocol"
@@ -285,6 +287,16 @@ jobs:
           echo "Release: opt-level=$CARGO_PROFILE_RELEASE_OPT_LEVEL LTO=$CARGO_PROFILE_RELEASE_LTO codegen-units=$CARGO_PROFILE_RELEASE_CODEGEN_UNITS incremental=$CARGO_PROFILE_RELEASE_INCREMENTAL"
           echo "Runner: $(uname -m), $(sysctl -n hw.logicalcpu) logical cores"
           bash tvos/build-ipa.sh 2>&1 | tee "$RUNNER_TEMP/tvos-release.log"
+          python3 - <<'PYTHON'
+          import zipfile, pathlib
+          p=pathlib.Path("dist/AeriTV-0.5.1-unsigned.ipa")
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              assert any(n.endswith("/DaikiTopShelf.appex/preview.mp4") for n in z.namelist())
+              with zipfile.ZipFile("dist/AeriTV-0.5.1-static.ipa","w",compression=zipfile.ZIP_DEFLATED) as out:
+                  for n in z.infolist():
+                      if "/PlugIns/DaikiTopShelf.appex" not in n.filename:out.writestr(n,z.read(n.filename))
+          PYTHON
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -298,6 +310,12 @@ jobs:
         with:
           name: AeriTV-0.5.1-unsigned
           path: source/dist/AeriTV-0.5.1-unsigned.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: success()
+        with:
+          name: AeriTV-0.5.1-static
+          path: source/dist/AeriTV-0.5.1-static.ipa
           if-no-files-found: error
       - uses: actions/cache/save@v4
         if: always() && steps.cache_identity.outcome == 'success'
