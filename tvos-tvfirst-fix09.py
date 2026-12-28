@@ -120,3 +120,182 @@ ss=ss[:a0]+"            #[cfg(not(target_os = \"tvos\"))]\n            {\n"+ss[a
 p=root/"tvos/Info.plist";v=plistlib.loads(p.read_bytes());assert v["CFBundleVersion"]=="6";v["CFBundleVersion"]="7";p.write_bytes(plistlib.dumps(v,sort_keys=False))
 print("TV-first navigation, official read-only Google access and Now Playing metadata applied, build7")
 
+
+# Build 8: television-native content hierarchy and original album-art motion.
+p="src/ui/pages.rs"
+edit(p, 'fn home(app: &mut App, ui: &mut Ui, now: f64) {', """#[cfg(target_os = "tvos")]
+fn tv_home(app: &mut App, ui: &mut Ui, now: f64) {
+    // One focus target per tile; no desktop chips, arrow buttons or shelf menus.
+    if app.home.as_ref().is_none_or(|h| app.home_loading && h.shelves.is_empty()) {
+        placeholder(app, ui, now, 3, CARD);
+        return;
+    }
+    let rows = Rows::new(app, now);
+    let Some(h) = &app.home else { return };
+    if h.shelves.is_empty() {
+        ui.label(RichText::new(crate::tr!("nav-empty")).color(theme::text_dim()));
+    }
+    let card_px = ((ui.available_width()-72.0)/4.5).clamp(150.0,260.0);
+    for (i,s) in h.shelves.iter().enumerate() {
+        if app.hidden_home.iter().any(|t| same_home_section(t,&s.title)){continue;}
+        let id = ("tv-home-row",i,&s.title);
+        let cards: Vec<Card> = match &s.kind {
+            ShelfKind::Cards(cs)=>cs.iter().filter(|c| !matches!(&c.target,Target::Song(t) if !rows.shows(t))).cloned().collect(),
+            ShelfKind::Songs{tracks,..}=>tracks.iter().filter(|t| rows.shows(t)).map(|t| Card{
+                title:t.title.clone(),subtitle:t.artist_line(),thumbs:t.thumbs.clone(),
+                target:Target::Song(t.clone()),round:false,links:Vec::new(),album:None,
+            }).collect(),
+        };
+        if cards.is_empty(){continue;}
+        ui.add_space(22.0);
+        ui.label(RichText::new(home_label(&s.title)).font(theme::bold(24.0)).color(theme::text()));
+        ui.add_space(10.0);
+        egui::ScrollArea::horizontal().id_salt(id)
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .auto_shrink([false,true]).show(ui,|ui|{
+                ui.horizontal(|ui|{
+                    ui.spacing_mut().item_spacing.x=18.0;
+                    for c in &cards {
+                        widgets::tv_home_card(ui,c,card_px,&mut app.actions);
+                    }
+                });
+            });
+    }
+    if h.loading_more.is_some(){widgets::skeleton(ui,now,1,CARD);}
+}
+fn home(app: &mut App, ui: &mut Ui, now: f64) {
+    #[cfg(target_os = "tvos")]
+    { tv_home(app,ui,now);return; }""")
+edit(p, '    page_title(ui, tr!("nav-library"));\n    ui.add_space(12.0);', """    page_title(ui, tr!("nav-library"));
+    #[cfg(target_os = "tvos")]
+    if pill(ui,"Mis playlists de Google",Some(icon::LIBRARY),false).clicked() {
+        super::google_tv::open(app.backend.data_dir(),ui.ctx());
+    }
+    ui.add_space(12.0);""")
+edit("src/ui/widgets.rs", 'pub fn card_sized(ui: &mut Ui, c: &Card, size: Vec2, wide: bool, liked: bool, pin: Option<Side>, acts: &mut Vec<Action>) {', """#[cfg(target_os = "tvos")]
+pub(super) fn tv_home_card(ui:&mut Ui,c:&Card,width:f32,acts:&mut Vec<Action>){
+    let (rect,resp)=ui.allocate_exact_size(vec2(width,width+58.0),Sense::click());
+    if resp.gained_focus(){resp.scroll_to_me(None);}
+    if !ui.is_rect_visible(rect){return;}
+    let resp=named(resp,&c.title);
+    let img=Rect::from_min_size(rect.min,Vec2::splat(width));
+    let radius=if c.round {width*0.5} else {theme::card_radius().min(18.0)};
+    match &c.target{
+        Target::Album(id)|Target::Playlist(id)=>paint_list_cover(ui,img,&c.thumbs,id,radius,1.0),
+        Target::Song(t)=>paint_song_cover_zoomed(ui,img,t,radius,1.0,(width*ui.ctx().pixels_per_point()) as u32),
+        Target::Artist(_)=>paint_cover(ui,img,&c.thumbs,radius,1.0),
+    }
+    focus_ring(ui,&resp,img,radius);
+    let fg=theme::text();
+    let title=galley_wrapped(ui,&c.title,theme::semibold(17.0),fg,width,1);
+    galley_tipped(ui,pos2(rect.left(),img.bottom()+10.0),title,fg,&c.title);
+    let dim=theme::text_dim();
+    let subtitle=galley_wrapped(ui,&c.subtitle,theme::regular(13.0),dim,width,1);
+    galley_tipped(ui,pos2(rect.left(),img.bottom()+32.0),subtitle,dim,&c.subtitle);
+    if resp.clicked(){acts.push(Action::Open(c.target.clone()));}
+    right_click_menu(&resp).show(|ui|card_menu_contents(ui,c,false,None,acts));
+}
+pub fn card_sized(ui: &mut Ui, c: &Card, size: Vec2, wide: bool, liked: bool, pin: Option<Side>, acts: &mut Vec<Action>) {""")
+edit("src/ui/shell.rs", 'pub fn background_clock(app: &mut App, now: f64) {', """pub(super) fn tv_lyrics_motion(app:&App)->bool {
+    cfg!(target_os = "tvos") && app.np_open && app.np_tab==super::NpTab::Lyrics && app.anim_bg
+}
+pub fn background_clock(app: &mut App, now: f64) {""")
+edit("src/ui/shell.rs", 'let animated = matches!(b.mode, BgMode::Kawarp | BgMode::CoverFullbleed) && b.speed > 0.0;', """let tv_motion=tv_lyrics_motion(app);
+    let speed=if tv_motion {b.speed.max(0.6)} else {b.speed};
+    let animated = tv_motion || (matches!(b.mode, BgMode::Kawarp | BgMode::CoverFullbleed) && speed > 0.0);""")
+edit("src/ui/shell.rs", 'app.bg_time += dt * (b.speed * app.bg_speed) as f64 * boost as f64;', 'app.bg_time += dt * (speed * app.bg_speed) as f64 * boost as f64;')
+p="src/ui/nowplaying.rs"
+edit(p, 'let art = matches!(b.mode, BgMode::Kawarp | BgMode::CoverStatic);', 'let tv_motion=super::shell::tv_lyrics_motion(app);\n    let art = tv_motion || matches!(b.mode, BgMode::Kawarp | BgMode::CoverStatic);')
+edit(p, '    let themed = !app.flat_bg;', '    let themed = tv_motion || !app.flat_bg;')
+edit(p,'if themed && let (Some(layer), Some(bg)) = (b.layer, app.bg.as_ref()) {','if themed && !tv_motion && let (Some(layer), Some(bg)) = (b.layer, app.bg.as_ref()) {')
+edit(p,'if themed && b.mode == BgMode::CoverFullbleed {','if themed && !tv_motion && b.mode == BgMode::CoverFullbleed {')
+edit(p,'intensity: if b.mode == BgMode::CoverStatic { 0.0 } else { b.intensity },','intensity: if tv_motion { b.intensity.max(0.65) } else if b.mode == BgMode::CoverStatic { 0.0 } else { b.intensity },')
+edit(p,'if themed && b.fullbleed(app.fullscreen) {','if themed && !tv_motion && b.fullbleed(app.fullscreen) {')
+edit("src/ui/mod.rs",'pace::repaint_after(ctx, pace::playback_gap(self.high_refresh, still));',"""// tvOS follows the original adaptive pacing: 60 only for lyrics/transition,
+            // 30 for moving content, 10 for a still browsing page, idle when paused.
+            let tv_full_rate=cfg!(target_os = "tvos") && (np_transition || (playing && shell::tv_lyrics_motion(self)));
+            let gap=if tv_full_rate { Duration::from_secs_f64(1.0/60.0) } else { pace::playback_gap(self.high_refresh,still) };
+            pace::repaint_after(ctx,gap);""")
+p=root/"tvos/Info.plist";v=plistlib.loads(p.read_bytes());assert v["CFBundleVersion"]=="7";v["CFBundleVersion"]="8";p.write_bytes(plistlib.dumps(v,sort_keys=False))
+print("Build 8: minimal TV Home and adaptive original motion")
+
+
+# Build8 branding from the supplied PNG, and Apple TV native animated Top Shelf.
+import sys,subprocess,hashlib,shutil
+from PIL import Image,ImageDraw,ImageFont
+logo=Path("daiki-new-logo.png")
+assert hashlib.sha256(logo.read_bytes()).hexdigest()=="5501612701ab9224e04ad8c0e0126c8086a2e8d97431e5e8982c3a69111a00c8"
+im=Image.open(logo).convert("RGB")
+mask=im.convert("L").point(lambda v:0 if v<12 else v)
+note=Image.new("RGBA",im.size,(255,255,255,255));note.putalpha(mask);note=note.crop(mask.getbbox())
+def mark(w,h):
+    n=note.copy(); n.thumbnail((int(w),int(h)),Image.Resampling.LANCZOS);return n
+def square_logo():
+    n=mark(190,190);a=Image.new("RGBA",(256,256),(0,0,0,0));a.alpha_composite(n,((256-n.width)//2,(256-n.height)//2));return a
+square_logo().save(root/"tvos/daiki-music.png")
+if sys.platform=="darwin":
+    from imageio_ffmpeg import get_ffmpeg_exe
+    cat=root/"tvos/Assets.xcassets";brand=cat/"App Icon & Top Shelf Image.brandassets"
+    def banner(w,h):
+        # Opaque black background, note and Daiki Music title at an ample TV safe margin.
+        c=Image.new("RGBA",(w,h),(0,0,0,255))
+        n=mark(h*.45,h*.45)
+        font=ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc",max(20,int(h*.14)))
+        d=ImageDraw.Draw(c);tx="Daiki Music";tw=d.textlength(tx,font=font);gap=int(h*.055)
+        x=int((w-n.width-gap-tw)/2);y=int(h*.43)
+        c.alpha_composite(n,(x,y-n.height//2))
+        d.text((x+n.width+gap,y),tx,font=font,fill=(255,255,255,255),anchor="lm")
+        return c.convert("RGB")
+    for f in brand.rglob("Logo-*.png"):
+        with Image.open(f) as old:w,h=old.size
+        c=Image.new("RGBA",(w,h),(0,0,0,0));n=mark(w*.52,h*.68);c.alpha_composite(n,((w-n.width)//2,(h-n.height)//2));c.save(f)
+    for f in brand.rglob("Background-*.png"):
+        with Image.open(f) as old:w,h=old.size
+        Image.new("RGBA",(w,h),(0,0,0,255)).save(f)
+    for f in brand.rglob("banner-*.png"):
+        with Image.open(f) as old:w,h=old.size
+        banner(w,h).save(f)
+    out=root/"tvos/compiled-assets";partial=out/"icon-info.plist"
+    subprocess.run(["xcrun","actool","--compile",str(out),"--platform","appletvos","--minimum-deployment-target","17.0","--target-device","tv","--app-icon",brand.stem,"--output-partial-info-plist",str(partial),str(cat)],check=True)
+    assert (out/"Assets.car").stat().st_size>0
+    p=root/"tvos/Info.plist";d=plistlib.loads(p.read_bytes());d.update(plistlib.loads(partial.read_bytes()))
+    d["CFBundleURLTypes"]=[{"CFBundleURLName":"app.daiki.aeri.tv.home","CFBundleURLSchemes":["daikimusic"]}]
+    p.write_bytes(plistlib.dumps(d,sort_keys=False))
+    ext=root/"tvos/DaikiTopShelf.appex";ext.mkdir(exist_ok=True)
+    banner(1920,1080).save(ext/"poster.png")
+    # Original logo animation; silent, no music or network. 60fps, smooth zoom loop.
+    cmd=[get_ffmpeg_exe(),"-hide_banner","-loglevel","error","-y","-i",str(ext/"poster.png"),
+         "-vf","scale=3840:2160,zoompan=z='1.015+0.018*(1-cos(2*PI*on/240))':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=240:s=1920x1080:fps=60",
+         "-frames:v","240","-an","-c:v","libx264","-preset","fast","-crf","22","-pix_fmt","yuv420p","-movflags","+faststart",str(ext/"preview.mp4")]
+    subprocess.run(cmd,check=True)
+    assert (ext/"preview.mp4").stat().st_size>10000
+    sw=root/"tvos/DaikiTopShelfProvider.swift"
+    sw.write_text("""import Foundation
+import TVServices
+@objc(DaikiTopShelfProvider)
+final class DaikiTopShelfProvider: TVTopShelfContentProvider {
+    override func loadTopShelfContent(completionHandler: @escaping ((any TVTopShelfContent)?) -> Void) {
+        guard let poster = Bundle.main.url(forResource: "poster", withExtension: "png"),
+              let preview = Bundle.main.url(forResource: "preview", withExtension: "mp4") else {
+            completionHandler(nil); return
+        }
+        let item = TVTopShelfCarouselItem(identifier: "daiki-music-brand")
+        item.title = "Daiki Music"
+        item.setImageURL(poster, for: .screenScale1x)
+        item.setImageURL(poster, for: .screenScale2x)
+        item.cinemagraphURL = preview
+        item.previewVideoURL = preview
+        if let url = URL(string: "daikimusic://home") {
+            item.displayAction = TVTopShelfAction(url: url)
+        }
+        completionHandler(TVTopShelfCarouselContent(style: .actions, items: [item]))
+    }
+}
+""",encoding="utf-8")
+    e={"CFBundleIdentifier":"app.daiki.aeri.tv.topshelf","CFBundleExecutable":"DaikiTopShelf","CFBundleName":"DaikiTopShelf","CFBundleDisplayName":"Daiki Music","CFBundlePackageType":"XPC!","CFBundleVersion":"8","CFBundleShortVersionString":"0.5.1","CFBundleInfoDictionaryVersion":"6.0","MinimumOSVersion":"17.0","CFBundleSupportedPlatforms":["AppleTVOS"],"UIDeviceFamily":[3],"NSExtension":{"NSExtensionPointIdentifier":"com.apple.tv-top-shelf","NSExtensionPrincipalClass":"DaikiTopShelfProvider"}}
+    (ext/"Info.plist").write_bytes(plistlib.dumps(e,sort_keys=False))
+    sdk=subprocess.check_output(["xcrun","--sdk","appletvos","--show-sdk-path"],text=True).strip()
+    subprocess.run(["xcrun","swiftc","-parse-as-library","-application-extension","-target","arm64-apple-tvos17.0","-sdk",sdk,"-framework","Foundation","-framework","TVServices","-Xlinker","-e","-Xlinker","_NSExtensionMain",str(sw),"-o",str(ext/"DaikiTopShelf")],check=True)
+    subprocess.run(["xcrun","vtool","-show-build",str(ext/"DaikiTopShelf")],check=True)
+    edit("tvos/build-ipa.sh", 'cp LICENSE "$app/LICENSE"', 'cp LICENSE "$app/LICENSE"\nmkdir -p "$app/PlugIns"\ncp -R tvos/DaikiTopShelf.appex "$app/PlugIns/"\ntest -s "$app/PlugIns/DaikiTopShelf.appex/preview.mp4"')
+    print("Verified native Top Shelf extension, silent branded animation and layered assets")
