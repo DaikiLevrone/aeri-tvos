@@ -76,6 +76,12 @@ jobs:
           if python3 personal-regression17.py; then echo 'Personal regression must fail before fix'; exit 1; fi
           python3 tvos-personal-search17.py
           python3 personal-regression17.py
+          echo '5b7afd7149c2510911ecd8563a4f73bd75c0e7c13304991b86d4f564c892bd37  tvos-continuity-fix17.py' | shasum -a 256 -c -
+          echo '69cb6966b7efdb5a76cb693fa86f05640e971eae50ccc8cab838550c8e664222  continuity-regression17.py' | shasum -a 256 -c -
+          if python3 continuity-regression17.py; then echo 'Continuity regression must fail before fix'; exit 1; fi
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-continuity-fix17.py
+          python3 continuity-regression17.py
+          python3 personal-regression17.py
           rustc --edition 2024 --test source/src/tvos_layout.rs -o "$RUNNER_TEMP/tvos-layout-tests"
           "$RUNNER_TEMP/tvos-layout-tests"
           sdk="$(xcrun --sdk appletvos --show-sdk-path)"
