@@ -109,7 +109,7 @@ pub(super) fn draw_library(app:&mut App,ui:&mut egui::Ui)->bool{
  true
 }
 pub(super) fn draw(app:&mut App,ctx:&egui::Context){''')
-edit(p,'let modal=egui::Modal::new(egui::Id::new("google-tv-oauth-dialog")).backdrop_color(egui::Color32::from_black_alpha(100)).show(ctx,|ui|{\n  ui.set_width(640.0_f32.min(ctx.content_rect().width()-100.0));\n  ui.heading("Biblioteca de Google");\n  ui.label("Acceso oficial de solo lectura a las playlists de YouTube. No inicia la sesión web de YouTube Music ni activa Premium.");','''let modal=egui::Modal::new(egui::Id::new("google-tv-oauth-dialog")).frame(egui::Frame::popup(&ctx.style()).fill(theme::surface_fill()).inner_margin(egui::Margin::same(24))).backdrop_color(egui::Color32::from_black_alpha(72)).show(ctx,|ui|{
+edit(p,'let modal=egui::Modal::new(egui::Id::new("google-tv-oauth-dialog")).backdrop_color(egui::Color32::from_black_alpha(100)).show(ctx,|ui|{\n  ui.set_width(640.0_f32.min(ctx.content_rect().width()-100.0));\n  ui.heading("Biblioteca de Google");\n  ui.label("Acceso oficial de solo lectura a las playlists de YouTube. No inicia la sesión web de YouTube Music ni activa Premium.");','''let modal=egui::Modal::new(egui::Id::new("google-tv-oauth-dialog")).frame(egui::Frame::new().fill(theme::surface_fill()).corner_radius(egui::CornerRadius::same(24)).stroke(egui::Stroke::new(1.0,theme::glass(0.16))).inner_margin(egui::Margin::same(24))).backdrop_color(egui::Color32::from_black_alpha(72)).show(ctx,|ui|{
   ui.set_width((ctx.content_rect().width()*0.78).clamp(280.0,850.0));
   ui.label(egui::RichText::new("Daiki Music · Cuenta").font(theme::bold(30.0)).color(theme::text()));
   if !s.channel_name.is_empty(){ui.label(egui::RichText::new(&s.channel_name).font(theme::semibold(24.0)).color(theme::text()));}
@@ -189,6 +189,37 @@ edit('src/ui/tv_navigation.rs','ui.painter().rect_filled(r,side*0.23,Color32::fr
     ui.painter().rect_filled(box_r,side*0.23,Color32::from_black_alpha(78));
     ui.painter().galley(pos2(box_r.left()+5.0,box_r.center().y-text.size().y*0.5),text,Color32::WHITE);
     ui.painter().image(tex.id(),r.shrink(2.0),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),Color32::from_white_alpha(220));''')
+# Persistent opt-out applies to both tvOS UI and system artwork sent to iPhone.
+edit('tvos/native-media.m','static NSMutableDictionary *metadata;','static NSMutableDictionary *metadata;\nstatic UIImage *lastOriginalArtwork;\nint daiki_brand_enabled(void) { NSUserDefaults *d=NSUserDefaults.standardUserDefaults; return [d objectForKey:@"DaikiShowBrand"]==nil || [d boolForKey:@"DaikiShowBrand"]; }')
+edit('tvos/native-media.m','if(!img||img.size.width<1||img.size.height<1)return img;','if(!daiki_brand_enabled()||!img||img.size.width<1||img.size.height<1)return img;')
+edit('tvos/native-media.m','UIImage *img=daikiBrandArtwork([UIImage imageWithContentsOfFile:path]);','lastOriginalArtwork=[UIImage imageWithContentsOfFile:path];\n            UIImage *img=daikiBrandArtwork(lastOriginalArtwork);')
+edit('tvos/native-media.m','static NSString *str(const char *p)', '''void daiki_brand_set(int enabled) {
+    [NSUserDefaults.standardUserDefaults setBool:enabled!=0 forKey:@"DaikiShowBrand"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if(metadata && lastOriginalArtwork){
+            UIImage *img=daikiBrandArtwork(lastOriginalArtwork);
+            metadata[MPMediaItemPropertyArtwork]=[[MPMediaItemArtwork alloc] initWithBoundsSize:img.size requestHandler:^UIImage *(CGSize size){return img;}];
+            MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo=metadata;
+        }
+    });
+}
+static NSString *str(const char *p)''')
+edit('tvos/native-media.m','metadata=[NSMutableDictionary dictionary];','metadata=[NSMutableDictionary dictionary]; lastOriginalArtwork=nil;')
+edit('src/ui/tv_navigation.rs','unsafe extern "C"{','unsafe extern "C"{\n fn daiki_brand_enabled()->i32;\n fn daiki_brand_set(enabled:i32);')
+edit('src/ui/tv_navigation.rs','pub(super) fn cover_mark(ui:&Ui,cover:Rect){', '''static BRAND:std::sync::OnceLock<std::sync::atomic::AtomicBool>=std::sync::OnceLock::new();
+static BRAND_CLOCK:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+fn brand_enabled()->bool{BRAND.get_or_init(||std::sync::atomic::AtomicBool::new(unsafe{daiki_brand_enabled()}!=0)).load(std::sync::atomic::Ordering::Relaxed)}
+fn toggle_brand(){let on=!brand_enabled();BRAND.get().unwrap().store(on,std::sync::atomic::Ordering::Relaxed);unsafe{daiki_brand_set(on as i32);}}
+pub(super) fn set_brand_clock(t:f64){BRAND_CLOCK.store(t.to_bits(),std::sync::atomic::Ordering::Relaxed);}
+pub(super) fn cover_mark(ui:&Ui,cover:Rect){
+ if !brand_enabled(){return}
+ let t=f64::from_bits(BRAND_CLOCK.load(std::sync::atomic::Ordering::Relaxed));
+ let alpha=(78.0+13.0*(t*0.8).sin()) as u8;''')
+edit('src/ui/tv_navigation.rs','Color32::from_black_alpha(78)','Color32::from_black_alpha(alpha)')
+edit('src/ui/tv_navigation.rs','Quality,Spatial,Background','Quality,Spatial,Brand,Background')
+edit('src/ui/tv_navigation.rs','row("Audio espacial","AetherEngine".into(),SettingAction::Spatial)]','row("Audio espacial","AetherEngine".into(),SettingAction::Spatial),row("Mostrar marca Daiki Music",yes(brand_enabled()),SettingAction::Brand)]')
+edit('src/ui/tv_navigation.rs','Spatial=>{show_spatial(app);},','Spatial=>{show_spatial(app);},\n   Brand=>{toggle_brand();ctx.request_repaint();},')
+edit('src/ui/shell.rs','app.bg_time += dt * (speed * app.bg_speed) as f64 * boost as f64;','app.bg_time += dt * (speed * app.bg_speed) as f64 * boost as f64;\n        #[cfg(target_os = "tvos")] super::tv_navigation::set_brand_clock(app.bg_time);')
 for rel in ['tvos/Info.plist','tvos/DaikiTopShelf.appex/Info.plist']:
  f=root/rel
  if f.exists():
