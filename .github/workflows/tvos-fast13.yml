@@ -39,6 +39,14 @@ jobs:
           PYCODE
           echo '12d2356e3c0e576bacf929d0bc7c69f2289fc5e99d59cbd223fed778c5a0eb48  tvos-fast-provision13.py' | shasum -a 256 -c -
           python3 tvos-fast-provision13.py
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('source/tvos/build-aether.sh')
+          s=p.read_text()
+          a='xcrun lipo -verify_arch arm64 "$f/$name"'
+          assert s.count(a)==1
+          p.write_text(s.replace(a,'xcrun lipo "$f/$name" -verify_arch arm64'))
+          PYCODE
       - uses: actions/cache/restore@v4
         with:
           path: |
@@ -66,7 +74,7 @@ jobs:
           test -s source/tvos/aether-output/AetherEngine-LICENSE
           bin=source/tvos/aether-output/Frameworks/DaikiAetherBridge.framework/DaikiAetherBridge
           if [[ ! -f "$bin" ]]; then bin=source/tvos/aether-output/Frameworks/libDaikiAetherBridge.dylib; fi
-          xcrun lipo -verify_arch arm64 "$bin"
+          xcrun lipo "$bin" -verify_arch arm64
           echo "small=$([[ $(du -sk source/tvos/aether-output | cut -f1) -lt 1048576 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@v4
         if: steps.spatial.outputs.cache-hit != 'true' && steps.spatial_verify.outputs.small == 'true'
