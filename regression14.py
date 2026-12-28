@@ -8,6 +8,8 @@ checks={
  'playlist and personal feed':('src/ui/google_tv.rs',['fn personal_shelf(','playlistItems','Para ti · de tus playlists']),
  'original Home selector':('src/ui/pages.rs',['google_tv::personal_shelf','google_tv::draw_library']),
  'system artwork branding':('tvos/native-media.m',['daikiBrandArtwork','pathForResource:@"daiki-music" ofType:@"png"']),
+ 'single Home scrolling owner':('src/ui/pages.rs',['ScrollSource::NONE','rail-focus-offset']),
+ 'no conflicting card scroll':('src/ui/widgets.rs',['if jump{resp.request_focus();}']),
  'immediate TV lyrics':('src/ui/playback.rs',['tv_lyrics_eager']),
 }
 fail=[]
