@@ -28,3 +28,17 @@ newchecks={
 }
 for k,v in newchecks.items():print(("PASS" if v else "FAIL")+": "+k)
 assert all(newchecks.values()),"Build8 home and adaptive background"
+
+
+k=(root/"src/ui/karaoke.rs").read_text(encoding="utf-8")
+au=(root/"src/audio.rs").read_text(encoding="utf-8")
+new={
+ "Explicit Home rows and mini focus zones": "move_home" in nav and "horizontal_scroll_offset" in p and "focus_mini" in s,
+ "TV settings replaces desktop sheet": "tv_navigation::settings(self,&ctx)" in m and "Letras y sincronización" in nav,
+ "Lyrics use original view with seek selection": "tv_selected" in k and "tv_seek" in k and "tv_lyrics_body" in np,
+ "No mini bar in lyrics": "!(self.np_open && self.np_tab==NpTab::Lyrics)" in m,
+ "Native tvOS latency": "daiki_audio_latency" in au and "compensated_latency_ms" in au,
+ "Cover mark overlays actual supplied image": "cover_mark" in w and "tv_lyrics_body" in np,
+}
+for k,v in new.items():print(("PASS" if v else "FAIL")+": "+k)
+assert all(new.values())
