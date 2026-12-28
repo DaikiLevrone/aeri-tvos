@@ -47,8 +47,8 @@ jobs:
           assert s.count(a)==1
           p.write_text(s.replace(a,'xcrun lipo "$f/$name" -verify_arch arm64'))
           PYCODE
-          echo 'f9dac1333a5597370dc2dd5364015e6999b90291482bd6fc4f3c415c75a1fa82  tvos-account-fix14.py' | shasum -a 256 -c -
-          echo 'a9f5b919a583a296cfc0a1ca12e12261ceba53f349a2d97f48d6cbe57dda9dcc  regression14.py' | shasum -a 256 -c -
+          echo '772112452a265b44942eb42b8f10f973a11929cb91e58179af04c0c738122442  tvos-account-fix14.py' | shasum -a 256 -c -
+          echo '0e990a8550a0e66cb22f621675073c2d9163ab6ae88f9e308238d87a3efde364  regression14.py' | shasum -a 256 -c -
           curl --retry 3 --max-time 45 -fsSL https://raw.githubusercontent.com/nayuki/QR-Code-generator/v1.8.0/rust/src/lib.rs -o qrcodegen14.rs
           echo 'a4546464799faaea27393dd60a24be08349618fb98333decbaf686d4c98ca410  qrcodegen14.rs' | shasum -a 256 -c -
           if python3 regression14.py; then echo 'Build14 regression must fail before fix'; exit 1; fi
