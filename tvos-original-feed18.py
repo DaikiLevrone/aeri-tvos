@@ -3,7 +3,7 @@ import plistlib
 root=Path("source")
 p=root/"src/ui/pages.rs"
 s=p.read_text(encoding="utf-8")
-a=s.index("    let connected=super::google_tv::connected();",s.index("fn home("))
+a=s.index("    let connected=super::google_tv::connected();\n    let personal=super::google_tv::personal_shelves();")
 b=s.index("if !connected{shelves.sort_by_key(|(_,s)|tv_home_rank(&s.title));}",a)+len("if !connected{shelves.sort_by_key(|(_,s)|tv_home_rank(&s.title));}")
 s=s[:a]+'''    // Original Aeri Home: preserve service shelf order and continuation.
     // Google library authorization is distinct from an authenticated Aeri Home.
