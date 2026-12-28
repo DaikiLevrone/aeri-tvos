@@ -41,7 +41,7 @@ static UIViewController *daiki_root_controller(void) {
         glass.interactive=YES;
         effect=glass;
     } else {
-        effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+        effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark];
     }
     UIVisualEffectView *panel=[[UIVisualEffectView alloc] initWithEffect:effect];
     panel.translatesAutoresizingMaskIntoConstraints=NO;
