@@ -1,0 +1,409 @@
+--- a/src/tvos_layout.rs
++++ b/src/tvos_layout.rs
+@@ -107,3 +107,42 @@
+  #[test]fn no_mix_empty(){assert_eq!(mix_rotation(0,10,9),0);}
+  #[test]fn mix_varies_by_day_and_heard(){assert_ne!(mix_rotation(11,100,0),mix_rotation(11,101,0));assert_ne!(mix_rotation(11,100,0),mix_rotation(11,100,3));}
+ }
++
++// Proportional television geometry, measured against Apple's actual tvOS Home
++// and Now Playing reference. The four first-row slots include zoom reserve.
++#[derive(Clone,Copy,Debug)]
++pub struct TvHomeGeometry { pub hero_width:f32,pub compact_width:f32,pub gap:f32 }
++pub fn tv_home_geometry(w:f32)->TvHomeGeometry {
++    let gap=w*0.018;
++    TvHomeGeometry{hero_width:(w-3.*gap)/4.,compact_width:w*0.151,gap}
++}
++pub fn tv_lyrics_geometry(w:f32,h:f32,overlay:f32,lyrics:bool)->(f32,f32,f32) {
++    let side=if lyrics { (w*0.273).min(h*0.484) } else { (w*0.35).min(h*0.60) };
++    (if lyrics {w*0.214}else{w*0.5},h*(0.435-0.075*overlay),side*(1.-0.07*overlay))
++}
++pub fn tv_cover_uv(src_w:f32,src_h:f32,dst_w:f32,dst_h:f32)->(f32,f32){
++    let (src,dst)=(src_w/src_h.max(1.),dst_w/dst_h.max(1.));
++    if src>dst {(dst/src,1.)}else{(1.,src/dst.max(0.001))}
++}
++#[cfg(test)] mod tv19_reference_tests {
++ use super::*;
++ #[test] fn home_four_portraits_and_focus_reserve(){
++    for w in [860.,1150.,1720.,3440.]{
++      let g=tv_home_geometry(w);
++      assert!((4.*g.hero_width+3.*g.gap-w).abs()<0.01);
++      assert!(g.hero_width*0.94*4./3.>g.hero_width);
++      assert!(6.*g.compact_width+5.*g.gap<=w+0.01);
++    }
++ }
++ #[test] fn reference_lyrics_geometry(){
++    for (w,h) in [(960.,540.),(1280.,720.),(1920.,1080.),(3840.,2160.)]{
++      let (x,y,s)=tv_lyrics_geometry(w,h,0.,true);
++      assert!((x/w-0.214).abs()<0.001);
++      assert!((y/h-0.435).abs()<0.001);
++      assert!(x+s/2.<w*0.438);
++      assert!(y+s/2.<h*0.70);
++      assert!(tv_lyrics_geometry(w,h,1.,true).2<s);
++    }
++ }
++ #[test] fn crop_without_stretch(){assert_eq!(tv_cover_uv(100.,100.,75.,100.),(0.75,1.));assert_eq!(tv_cover_uv(100.,200.,100.,100.),(1.,0.5));}
++}
+--- a/src/ui/nowplaying.rs
++++ b/src/ui/nowplaying.rs
+@@ -349,7 +349,7 @@
+ #[cfg(target_os = "tvos")]
+ fn tv_lyrics_body(app:&mut App,ui:&mut Ui,now:f64){
+     let Some(track)=app.current().cloned() else{return};
+-    let area=ui.max_rect().shrink2(vec2(18.0,8.0));
++    let area=ui.max_rect();
+     let ctx=ui.ctx().clone();
+     let camera=super::tv_navigation::paint_camera_background(ui,ui.max_rect());
+     let controls=super::tv_navigation::controls_visible(&ctx,now);
+@@ -383,20 +383,20 @@
+     }else{
+       let left=area.with_max_x(area.left()+area.width()*0.43);
+       let lyrics_mode=app.np_tab==NpTab::Lyrics && !app.no_lyrics();
+-      let target_x=if lyrics_mode{left.center().x}else{mid.x};
++      let (tx,ty,side)=crate::tvos_layout::tv_lyrics_geometry(area.width(),area.height(),alpha,lyrics_mode);
++      let target_x=area.left()+tx;
+       let x=mid.x+(target_x-mid.x)*art_move;
+-      let side=(left.width()*0.88).min((area.height()-180.).max(120.)*0.79);
+-      let y=area.top()+(area.height()-if alpha>0.01{120.0*alpha}else{0.})*0.43;
++      let y=area.top()+ty;
+       let art=Rect::from_center_size(pos2(x,y),Vec2::splat(side));
+       widgets::paint_song_cover(ui,art,&track,15.);
+-      let title=widgets::galley_wrapped(ui,&track.title,theme::bold(24.),theme::text(),left.width()-22.,2);
++      let title=widgets::galley_wrapped(ui,&track.title,theme::semibold((area.width()*0.017).clamp(17.,34.)),theme::text(),left.width()-22.,2);
+       let y=art.bottom()+16.;
+       ui.painter().galley(pos2(x-title.size().x*0.5,y),title.clone(),theme::text());
+       let artist=track.artist_line();
+-      let ag=widgets::galley_wrapped(ui,&artist,theme::regular(18.),theme::text_dim(),left.width()-22.,1);
++      let ag=widgets::galley_wrapped(ui,&artist,theme::regular((area.width()*0.014).clamp(15.,28.)),theme::text_dim(),left.width()-22.,1);
+       ui.painter().galley(pos2(x-ag.size().x*0.5,y+title.size().y+5.),ag,theme::text_dim());
+       if lyrics_mode&&words>0.01{
+-        let right=area.with_min_x(left.right()+46.).with_max_y(area.bottom()-164.*alpha);
++        let right=area.with_min_x(area.left()+area.width()*0.438).with_max_x(area.right()-area.width()*0.045).with_max_y(area.bottom()-164.*alpha);
+         let mut lyrics=ui.new_child(egui::UiBuilder::new().max_rect(right));
+         lyrics.multiply_opacity(words);
+         lyrics.set_clip_rect(right.intersect(ui.clip_rect()));
+--- a/src/ui/pages.rs
++++ b/src/ui/pages.rs
+@@ -687,16 +687,12 @@
+ }
+ fn tv_home(app: &mut App, ui: &mut Ui, now: f64) {
+     super::google_tv::ensure(app.backend.data_dir(),ui.ctx());
+-    let channel=super::google_tv::account_label();
+-    if !channel.is_empty(){ui.label(RichText::new(format!("Hola, {channel}")).font(theme::semibold(19.0)).color(theme::text_dim()));}
+     if app.playing() && app.audio.status.position_smooth().as_secs()>=20 {
+         if let Some(t)=app.current(){super::google_tv::note_heard(t);}
+     }
+     // Original Aeri Home: preserve service shelf order and continuation.
+     // Google library authorization is distinct from an authenticated Aeri Home.
+-    if super::google_tv::connected() && !app.logged_in {
+-        ui.label(RichText::new("Google: biblioteca conectada. Inicio muestra el feed público de Aeri hasta autorizar su sesión original.").color(theme::text_dim()));
+-    }
++    let public_home=super::google_tv::connected() && !app.logged_in;
+     if app.home.as_ref().is_none_or(|h|app.home_loading&&h.shelves.is_empty()){placeholder(app,ui,now,3,CARD);return;}
+     let rows=Rows::new(app,now);
+     let cursor=super::tv_navigation::home_cursor(ui.ctx());
+@@ -714,27 +710,29 @@
+         };
+         if cards.is_empty(){continue;}
+         let row=counts.len();counts.push(cards.len());
+-        let hero=row==0 && tv_home_rank(&s.title)<=2;
+-        let card_px=if hero{((ui.available_width()-66.)/4.2).clamp(175.,330.)}else{((ui.available_width()-90.)/6.1).clamp(120.,218.)};
++        let hero=row==0;
++        let geometry=crate::tvos_layout::tv_home_geometry(ui.available_width());
++        let card_px=if hero{geometry.hero_width}else{geometry.compact_width};
++        let gap=geometry.gap;
+         let selected=cursor.zone==crate::tvos_layout::HomeZone::Cards&&row==cursor.row;
+         let start=ui.cursor().top();
+-        ui.add_space(if row==0{12.0}else{25.0});
+-        ui.label(RichText::new(home_label(&s.title)).font(theme::bold(24.0)).color(theme::text_dim()));
++        ui.add_space(if row==0{8.0}else{24.0});
++        ui.label(RichText::new(home_label(&s.title)).font(theme::semibold((ui.available_width()*0.021).clamp(18.,36.))).color(Color32::from_gray(210)));
+         ui.add_space(10.0);
+         let mut strip=egui::ScrollArea::horizontal().id_salt(id)
+             .scroll_source(egui::scroll_area::ScrollSource::NONE)
+             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).auto_shrink([false,true]);
+         if selected{
+-            let max=(cards.len() as f32*(card_px+18.0)-18.0-ui.available_width()).max(0.0);
+-            let target=(cursor.col as f32*(card_px+18.0)-(ui.available_width()-card_px)*0.5).clamp(0.0,max);
++            let max=(cards.len() as f32*(card_px+gap)-gap-ui.available_width()).max(0.0);
++            let target=(cursor.col as f32*(card_px+gap)-(ui.available_width()-card_px)*0.5).clamp(0.0,max);
+             let offset=ui.ctx().animate_value_with_time(egui::Id::new(id).with("rail-focus-offset"),target,0.16);
+             strip=strip.horizontal_scroll_offset(offset);
+         }
+         strip.show(ui,|ui|{
+             ui.horizontal(|ui|{
+-                ui.spacing_mut().item_spacing.x=18.0;
++                ui.spacing_mut().item_spacing.x=gap;
+                 for (col,c) in cards.iter().enumerate(){
+-                    widgets::tv_home_card(ui,c,card_px,hero,selected&&col==cursor.col,selected&&cursor.pending&&col==cursor.col,&mut app.actions);
++                    widgets::tv_home_card(ui,c,card_px,hero,selected&&col==cursor.col,selected&&cursor.pending&&col==cursor.col,true,&mut app.actions);
+                 }
+             });
+         });
+@@ -743,6 +741,7 @@
+             super::tv_navigation::clear_home_pending(ui.ctx());
+         }
+     }
++    if public_home {ui.label(RichText::new("Inicio público · Tu biblioteca de Google está conectada.").color(theme::text_dim()));}
+     super::tv_navigation::home_counts(ui.ctx(),counts);
+     if app.home.as_ref().is_some_and(|h|h.loading_more.is_some()){widgets::skeleton(ui,now,1,CARD);}
+ }
+@@ -1286,9 +1285,10 @@
+       let width=((ui.available_width()-45.)/4.).clamp(130.,360.);
+       ui.horizontal_wrapped(|ui|{ui.spacing_mut().item_spacing=vec2(12.,12.);
+        for (title,query,color) in categories{
+-        let (r,response)=ui.allocate_exact_size(vec2(width,108.),Sense::click());
+-        let active=response.has_focus();ui.painter().rect_filled(r,17.,color);
+-        if active{ui.painter().rect_stroke(r.shrink(2.),15.,egui::Stroke::new(3.,Color32::WHITE),egui::StrokeKind::Inside);ui.ctx().data_mut(|d|d.insert_temp(egui::Id::new("tvos-painted-focus"),response.id));}
++        let (slot,response)=ui.allocate_exact_size(vec2(width,width*0.5625),Sense::click());
++        let active=response.has_focus();let r=if active{slot}else{slot.shrink(5.)};
++        if active{widgets::soft_shadow(ui,r,14.,14.,0.5);ui.ctx().data_mut(|d|d.insert_temp(egui::Id::new("tvos-painted-focus"),response.id));}
++        ui.painter().rect_filled(r,14.,color);
+         ui.painter().text(r.left_bottom()+vec2(13.,-15.),Align2::LEFT_BOTTOM,title,theme::bold(22.),Color32::WHITE);
+         if response.clicked(){app.search_text=query.into();app.actions.push(Action::Go(Page::Search(query.into())));}
+        }
+@@ -1319,7 +1319,7 @@
+     for (title,cards) in [("Resultados principales",tops.as_slice()),("Artistas",r.artists.as_slice()),("Álbumes",r.albums.as_slice()),("Playlists",r.playlists.as_slice())]{
+       if cards.is_empty(){continue}
+       ui.label(RichText::new(title).font(theme::bold(25.)));ui.add_space(8.);
+-      ui.horizontal_wrapped(|ui|{for c in cards.iter().take(10){widgets::tv_home_card(ui,c,width,false,false,false,&mut app.actions);}});
++      ui.horizontal_wrapped(|ui|{for c in cards.iter().take(10){widgets::tv_home_card(ui,c,width,false,false,false,false,&mut app.actions);}});
+       ui.add_space(20.);
+     }
+     if !track_list.is_empty(){
+@@ -2451,6 +2451,10 @@
+ }
+ 
+ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
++    #[cfg(target_os="tvos")]
++    { /* tv_library_sidebar owns tabs on TV */ page_title(ui,tab.label());ui.add_space(12.0);}
++    #[cfg(not(target_os="tvos"))]
++    {
+     page_title(ui, tr!("nav-library"));
+     ui.add_space(12.0);
+     ui.horizontal_wrapped(|ui| {
+@@ -2469,6 +2473,7 @@
+         }
+     });
+     ui.add_space(12.0);
++    }
+     #[cfg(target_os = "tvos")]
+     if !app.logged_in && tab==LibTab::Playlists && super::google_tv::draw_library(app,ui){return;}
+     // Downloads are on this computer; the rest is the account's.
+--- a/src/ui/shell.rs
++++ b/src/ui/shell.rs
+@@ -298,6 +298,13 @@
+     use crate::preset::BgMode;
+     let screen = if cfg!(target_os = "tvos") { ui.ctx().viewport_rect() } else { screen };
+     background_clock(app, now);
++    #[cfg(target_os="tvos")]
++    {
++        let color=Color32::from_rgb(25,25,25);
++        ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(screen).rect_filled(screen,0.,color);
++        theme::set_behind(color);
++        return;
++    }
+     let look = app.look();
+     let b = &look.background;
+     let painter = if cfg!(target_os = "tvos") { ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(screen) } else { ui.painter().clone() };
+--- a/src/ui/tv_navigation.rs
++++ b/src/ui/tv_navigation.rs
+@@ -33,26 +33,21 @@
+ }
+ pub(super) fn header_button(app:&mut App,ui:&mut Ui)->egui::Response{
+  let label=tv_section_title(app);
+- let title_width=label.chars().count() as f32*10.+79.;
+- let (r,resp)=ui.allocate_exact_size(vec2(title_width.max(118.),40.),Sense::click());
++ let h=(ui.ctx().viewport_rect().height()*0.057).clamp(30.,60.);
++ let title_width=(label.chars().count() as f32*0.29+2.4)*h;
++ let (r,resp)=ui.allocate_exact_size(vec2(title_width,h),Sense::click());
+  if home_cursor(ui.ctx()).zone==HomeZone::Header && home_cursor(ui.ctx()).pending {
+     resp.request_focus();clear_home_pending(ui.ctx());
+  }
+  let focus=resp.has_focus();
+- ui.painter().rect_filled(r,22.0,theme::glass(if focus{0.25}else{0.09}));
+- if focus{
+-  ui.painter().rect_stroke(r.shrink(1.0),21.0,egui::Stroke::new(1.0,Color32::from_white_alpha(180)),egui::StrokeKind::Inside);
+-  ui.ctx().data_mut(|d|d.insert_temp(Id::new("tvos-painted-focus"),resp.id));
+- }
+- let key=Id::new("daiki-tv-original-logo");
+- let tex=ui.ctx().data(|d|d.get_temp::<egui::TextureHandle>(key)).or_else(||{
+-  let img=image::load_from_memory(include_bytes!("../../tvos/daiki-music.png")).ok()?.to_rgba8();
+-  let t=ui.ctx().load_texture("daiki-tv-logo",egui::ColorImage::from_rgba_unmultiplied([img.width() as usize,img.height() as usize],&img),egui::TextureOptions::LINEAR);
+-  ui.ctx().data_mut(|d|d.insert_temp(key,t.clone()));Some(t)
+- });
+- if let Some(t)=tex{ui.painter().image(t.id(),Rect::from_center_size(pos2(r.left()+22.0,r.center().y),Vec2::splat(28.0)),Rect::from_min_max(pos2(0.,0.),pos2(1.,1.)),Color32::WHITE);}
+- widgets::icon_at(ui,pos2(r.right()-14.0,r.center().y),icon::CHEVRON_LEFT,15.0,theme::text());
+- ui.painter().text(pos2(r.left()+42.,r.center().y),Align2::LEFT_CENTER,label,theme::semibold(18.),theme::text());
++ let pill=r.with_min_x(r.left()+h*0.66);
++ let fg=if focus{Color32::from_gray(25)}else{Color32::from_gray(240)};
++ ui.painter().rect_filled(pill,h/2.,if focus{Color32::from_gray(238)}else{Color32::from_gray(55)});
++ if focus{ui.ctx().data_mut(|d|d.insert_temp(Id::new("tvos-painted-focus"),resp.id));}
++ let glyph=match &app.page{Page::Home=>icon::HOUSE,Page::Search(_)=>icon::SEARCH,Page::Library(_)=>icon::LIBRARY,Page::Settings=>icon::SETTINGS,_=>icon::COMPASS};
++ widgets::icon_at(ui,pos2(r.left()+h*0.28,r.center().y),icon::CHEVRON_LEFT,h*0.44,Color32::from_gray(220));
++ widgets::icon_at(ui,pos2(pill.left()+h*0.47,r.center().y),glyph,h*0.45,fg);
++ ui.painter().text(pos2(pill.left()+h*0.87,r.center().y),Align2::LEFT_CENTER,label,theme::semibold(h*0.46),fg);
+  if resp.clicked(){show_menu(ui.ctx());}
+  if ui.ctx().data_mut(|d|{let k=menu_id().with("return");let b=d.get_temp::<bool>(k).unwrap_or(false);d.remove::<bool>(k);b}){resp.request_focus();}
+  resp
+@@ -65,7 +60,7 @@
+    .show_separator_line(false).show(ui,|ui|super::shell::queue_drawer(app,ui));
+  }
+  egui::CentralPanel::default()
+-  .frame(egui::Frame::new().inner_margin(egui::Margin{left:36,right:36,top:22,bottom:6}))
++  .frame(egui::Frame::new().inner_margin(egui::Margin{left:(ui.ctx().viewport_rect().width()*0.042).clamp(20.,115.) as i8,right:(ui.ctx().viewport_rect().width()*0.026).clamp(16.,90.) as i8,top:(ui.ctx().viewport_rect().height()*0.04).clamp(14.,90.) as i8,bottom:6}))
+   .show(ui,|ui|{
+    app.page_insets=[0.0,0.0];
+    if matches!(app.page,Page::Search(_)) {
+@@ -75,11 +70,30 @@
+            header_button(app,ui);
+        });
+    }
+-   ui.add_space(16.0);
++   ui.add_space(14.0);
++   if let Page::Library(tab)=app.page.clone(){
++      egui::Panel::left("tv-library-categories").exact_size(ui.available_width()*0.22).resizable(false)
++        .show_separator_line(false).frame(egui::Frame::new().inner_margin(egui::Margin::same(8)))
++        .show(ui,|ui|tv_library_sidebar(app,ui,tab));
++   }
+    ui.scope_builder(egui::UiBuilder::new().scope_id(Id::unique("main-page")),|ui|super::pages::page(app,ui,now));
+   });
+ }
+ 
++fn tv_library_sidebar(app:&mut App,ui:&mut Ui,tab:LibTab){
++    ui.spacing_mut().item_spacing.y=7.;
++    let categories=[LibTab::Playlists,LibTab::Artists,LibTab::Albums,LibTab::Saved,LibTab::Songs,LibTab::History,LibTab::Downloads,LibTab::Uploads,LibTab::Podcasts];
++    for t in categories{
++        if t==LibTab::Podcasts&&!app.show_podcasts{continue;}
++        let (r,resp)=ui.allocate_exact_size(vec2(ui.available_width(),44.),Sense::click());
++        let f=resp.has_focus();
++        let fg=if f{Color32::from_gray(28)}else{Color32::from_gray(230)};
++        if f||t==tab{ui.painter().rect_filled(r,13.,if f{Color32::from_gray(235)}else{Color32::from_gray(54)});}
++        if f{ui.ctx().data_mut(|d|d.insert_temp(Id::new("tvos-painted-focus"),resp.id));}
++        ui.painter().text(r.left_center()+vec2(14.,0.),Align2::LEFT_CENTER,t.label(),theme::semibold(19.),fg);
++        if resp.clicked(){if t==tab{app.refresh();}else{app.page=Page::Library(t);app.page_loaded();}}
++    }
++}
+ fn search_header(app:&mut App,ui:&mut Ui){
+  let mut bytes=[0u8;1024];let n=unsafe{daiki_search_take(bytes.as_mut_ptr(),bytes.len())};
+  if n!=0{ui.ctx().data_mut(|d|d.remove::<bool>(Id::new("daiki-search-pending")));}
+@@ -447,7 +461,7 @@
+     let labels=["Anterior","Reproducir / pausa","Siguiente","Traducción y pronunciación","Reducir voz","Favorito","Más opciones","Timeline","Micrófono del iPhone","Escuchar juntos","Letras","Cola"];
+     let r=area.shrink2(vec2(28.,0.));
+     let panel=Rect::from_min_max(pos2(r.left(),r.bottom()-168.),pos2(r.right(),r.bottom()-12.));
+-    ui.painter().rect_filled(panel,23.,Color32::from_black_alpha(38));
++    // Controls float over the artwork-derived background; no full-width opaque plate.
+     let center=|x:f32,y:f32|pos2(panel.left()+panel.width()*x,panel.top()+y);
+     let size=vec2(49.,49.);
+     let icons=[icon::SKIP_BACK,if app.playing(){icon::PAUSE}else{icon::PLAY},icon::SKIP_FORWARD,icon::MUSIC,icon::MIC_VOCAL,icon::HEART,icon::ELLIPSIS_VERTICAL];
+@@ -492,7 +506,7 @@
+  raw.events.iter().find_map(|e|match e{egui::Event::Key{key,pressed:true,..} if matches!(key,egui::Key::ArrowUp|egui::Key::ArrowDown|egui::Key::ArrowLeft|egui::Key::ArrowRight|egui::Key::Enter|egui::Key::Escape)=>Some(*key),_=>None})
+ }
+ fn consume(raw:&mut egui::RawInput,key:egui::Key){raw.events.retain(|e|!matches!(e,egui::Event::Key{key:k,..} if *k==key));}
+-pub(super) fn route_remote(app:&mut App,ctx:&egui::Context,raw:&mut egui::RawInput,held_down:bool,remote_activity:bool){
++pub(super) fn route_remote(app:&mut App,ctx:&egui::Context,raw:&mut egui::RawInput,_held_down:bool,remote_activity:bool){
+  if super::google_tv::is_open(){if let Some(key)=key_of(raw){if super::google_tv::route_key(ctx,key){consume(raw,key);}}return;}
+  let lyrics_active=app.np_open&&matches!(app.np_tab,super::NpTab::Lyrics|super::NpTab::UpNext|super::NpTab::Art);
+  let now=raw.time.unwrap_or_else(||control_time(ctx));
+@@ -564,10 +578,10 @@
+  }
+  if !matches!(app.page,Page::Home)||app.np_open||app.queue_open{return;}
+  let mut c=home_cursor(ctx);
+- if held_down && c.zone!=HomeZone::Mini{
+-   c.zone=HomeZone::Header;c.pending=true;set_home(ctx,c);show_menu(ctx);consume(raw,egui::Key::ArrowDown);return;
+- }
+  let Some(key)=key_of(raw)else{return};
++ if key==egui::Key::Escape||(c.zone==HomeZone::Header&&key==egui::Key::ArrowUp){
++   c.zone=HomeZone::Header;c.pending=true;set_home(ctx,c);show_menu(ctx);consume(raw,key);return;
++ }
+  let dir=match key{egui::Key::ArrowUp=>Direction::Up,egui::Key::ArrowDown=>Direction::Down,egui::Key::ArrowLeft=>Direction::Left,egui::Key::ArrowRight=>Direction::Right,
+   egui::Key::Enter=>{match c.zone{
+    HomeZone::Header=>show_menu(ctx),
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -1376,42 +1376,56 @@
+ 
+ /// [`card`] with an explicit image size (`size.x × size.y`), using 16:9 framing when `wide`.
+ #[cfg(target_os = "tvos")]
+-pub(super) fn tv_home_card(ui:&mut Ui,c:&Card,width:f32,hero:bool,selected:bool,jump:bool,acts:&mut Vec<Action>){
+-    let height=width+if hero{100.}else{58.};
++fn tv_portrait_cover(ui:&Ui,rect:Rect,c:&Card,radius:f32,px:u32){
++    if let Some(t)=pick_thumb(&c.thumbs,px.min(544)){
++        let url=steady_url(ui.ctx(),&t.url,fetch_px(px));
++        if remote_shown_with(ui,&url,rect,radius,Color32::WHITE,|sz|{
++            let (x,y)=crate::tvos_layout::tv_cover_uv(sz.x,sz.y,rect.width(),rect.height());
++            Rect::from_center_size(pos2(0.5,0.5),vec2(x,y))
++        }){return;}
++    }
++    ui.painter().rect_filled(rect,radius,Color32::from_gray(42));
++    icon_at(ui,rect.center(),icon::MUSIC,rect.width()*0.18,Color32::from_gray(120));
++}
++#[cfg(target_os = "tvos")]
++pub(super) fn tv_home_card(ui:&mut Ui,c:&Card,width:f32,hero:bool,selected:bool,jump:bool,home:bool,acts:&mut Vec<Action>){
++    let art_h=if hero{width*4./3.}else{width};
++    let height=art_h+if hero{0.}else{58.};
+     let (rect,resp)=ui.allocate_exact_size(vec2(width,height),Sense::click());
+     if jump{resp.request_focus();}
+     let activate=|acts:&mut Vec<Action>|{acts.push(Action::Open(c.target.clone()));if matches!(&c.target,Target::Song(_)){acts.push(Action::OpenNowPlaying(true));}};
+     if selected&&super::tv_navigation::take_home_activate(ui.ctx()){activate(acts);}
+     if !ui.is_rect_visible(rect){return;}
+     let resp=named(resp,&c.title);
+-    let img=if hero {Rect::from_min_size(rect.min+vec2(12.,12.),Vec2::splat(width-24.))}else{Rect::from_min_size(rect.min,Vec2::splat(width))};
+-    let radius=if c.round {img.width()*0.5}else{theme::card_radius().min(18.0)};
+-    if hero{
+-      let hash=c.title.bytes().fold(0u32,|h,x|h.wrapping_mul(31).wrapping_add(x as u32));
+-      let fill=[Color32::from_rgb(31,54,70),Color32::from_rgb(62,45,83),Color32::from_rgb(45,67,58),Color32::from_rgb(83,53,47),Color32::from_rgb(49,52,89)][hash as usize%5];
+-      ui.painter().rect_filled(rect,18.,fill);
+-    }
+-    match &c.target{
+-        Target::Album(id)|Target::Playlist(id)=>paint_list_cover(ui,img,&c.thumbs,id,radius,1.0),
+-        Target::Song(t)=>paint_song_cover_zoomed(ui,img,t,radius,1.0,(width*ui.ctx().pixels_per_point()) as u32),
+-        Target::Artist(_)=>paint_cover(ui,img,&c.thumbs,radius,1.0),
+-    }
+-    let target=if hero{rect}else{img};
+-    if selected{
+-        ui.painter().rect_stroke(target.shrink(1.0),if hero{18.}else{radius},egui::Stroke::new(2.0,Color32::WHITE),egui::StrokeKind::Inside);
+-        ui.ctx().data_mut(|d|d.insert_temp(egui::Id::new("tvos-painted-focus"),resp.id));
+-    }
+-    if !selected {focus_ring(ui,&resp,target,if hero{18.}else{radius});}
+-    let fg=if hero{Color32::WHITE}else{theme::text()};
+-    let tx=rect.left()+if hero{12.}else{0.};
+-    let w=width-if hero{24.}else{0.};
+-    let title=galley_wrapped(ui,&c.title,theme::semibold(if hero{20.}else{17.}),fg,w,if hero{2}else{1});
+-    let th=title.size().y;
+-    let y=img.bottom()+10.;
+-    galley_tipped(ui,pos2(tx,y),title,fg,&c.title);
+-    let dim=if hero{Color32::from_white_alpha(190)}else{theme::text_dim()};
+-    let subtitle=galley_wrapped(ui,&c.subtitle,theme::regular(if hero{15.}else{13.}),dim,w,if hero{2}else{1});
+-    galley_tipped(ui,pos2(tx,y+th+5.),subtitle,dim,&c.subtitle);
++    let focused=selected||(!home&&resp.has_focus());
++    let lift=theme::anim_bool(ui.ctx(),resp.id.with("tv-scale"),focused,0.14);
++    let slot=Rect::from_min_size(rect.min,vec2(width,art_h));
++    let img=Rect::from_center_size(slot.center(),slot.size()*(0.94+0.06*lift));
++    let radius=if c.round&&!hero{img.width()/2.}else{12.0};
++    let px=(width*ui.ctx().pixels_per_point()) as u32;
++    if focused{soft_shadow(ui,img,radius,14.,0.5);ui.ctx().data_mut(|d|d.insert_temp(egui::Id::new("tvos-painted-focus"),resp.id));}
++    if hero {
++        tv_portrait_cover(ui,img,c,radius,px);
++        let pad=img.width()*0.055;
++        let scrim=Rect::from_min_max(pos2(img.left()+3.,img.bottom()-img.height()*0.42),img.right_bottom()-vec2(3.,3.));
++        super::shell::vgradient(ui.painter(),scrim,Color32::TRANSPARENT,Color32::from_black_alpha(210));
++        let title=galley_wrapped(ui,&c.title,theme::bold((width*0.087).clamp(18.,34.)),Color32::WHITE,img.width()-pad*2.,2);
++        let subtitle=galley_wrapped(ui,&c.subtitle,theme::regular((width*0.057).clamp(13.,23.)),Color32::from_gray(210),img.width()-pad*2.,1);
++        let y=img.bottom()-pad-title.size().y-subtitle.size().y-5.;
++        ui.painter().galley(pos2(img.left()+pad,y),title.clone(),Color32::WHITE);
++        ui.painter().galley(pos2(img.left()+pad,y+title.size().y+5.),subtitle,Color32::from_gray(210));
++    }else{
++        match &c.target{
++            Target::Album(id)|Target::Playlist(id)=>paint_list_cover(ui,img,&c.thumbs,id,radius,1.0),
++            Target::Song(t)=>paint_song_cover_zoomed(ui,img,t,radius,1.0,px),
++            Target::Artist(_)=>paint_cover(ui,img,&c.thumbs,radius,1.0),
++        }
++        let title=galley_wrapped(ui,&c.title,theme::semibold(17.),theme::text(),width-8.,1);
++        let y=slot.bottom()+5.;let th=title.size().y;
++        galley_tipped(ui,pos2(rect.left()+4.,y),title,theme::text(),&c.title);
++        let subtitle=galley_wrapped(ui,&c.subtitle,theme::regular(13.),theme::text_dim(),width-8.,1);
++        galley_tipped(ui,pos2(rect.left()+4.,y+th+4.),subtitle,theme::text_dim(),&c.subtitle);
++    }
+     if resp.clicked(){activate(acts);}
+     right_click_menu(&resp).show(|ui|card_menu_contents(ui,c,false,None,acts));
+ }
