@@ -82,8 +82,8 @@ jobs:
           "$RUNNER_TEMP/icon-venv/bin/python" tvos-continuity-fix17.py
           python3 continuity-regression17.py
           python3 personal-regression17.py
-          echo 'f5213ead45c7d2a26ac2fd08f9450149d3e1bbdc4a5920ed062da2bc69e7561d  tvos-original-feed18.py' | shasum -a 256 -c -
-          echo '866399571ffdf209558f1ce271b0ca37bf3a7601de9396462a3dbf693253fe45  feed-regression18.py' | shasum -a 256 -c -
+          echo '88f8e3430d57a9fc2fa2df40af9d85dc363d5e050f867cc9a6976a1144b12dbe  tvos-original-feed18.py' | shasum -a 256 -c -
+          echo '12567f71749f283c75de7ecc700a09d9818e714e64e1ae8945bcec240e10e034  feed-regression18.py' | shasum -a 256 -c -
           if python3 feed-regression18.py; then echo 'Regression must fail before patch'; exit 1; fi
           python3 tvos-original-feed18.py
           python3 feed-regression18.py
