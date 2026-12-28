@@ -214,6 +214,11 @@ jobs:
           "$RUNNER_TEMP/icon-venv/bin/pip" install --disable-pip-version-check imageio-ffmpeg
           "$RUNNER_TEMP/icon-venv/bin/python" tvos-tvfirst-fix09.py
           python3 tvos-layout-regression09.py
+          echo 'fe2000aaf192fd2c55c97ce24e4cd6b82d1c41a82274bf5a1e43523f88a1ef05  tvos-overlay-fix10.py' | shasum -a 256 -c -
+          echo 'b56ff1da4975b1c7bdf70468a6dfa93a11f20fedb1d0c9b959db931deb61d839  tvos-layout-regression10.py' | shasum -a 256 -c -
+          if python3 tvos-layout-regression10.py; then echo 'Build10 regression must fail before fix'; exit 1; fi
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-overlay-fix10.py
+          python3 tvos-layout-regression10.py
           rustc --test source/src/tvos_layout.rs -o "$RUNNER_TEMP/aeri-tv-focus9"
           "$RUNNER_TEMP/aeri-tv-focus9"
           rustc --test source/src/ui/google_protocol.rs -o "$RUNNER_TEMP/aeri-google-protocol"
