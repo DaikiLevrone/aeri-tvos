@@ -430,3 +430,53 @@ edit(p,'    let side=(left.width()*0.8).min(area.height()*0.57);','    let side=
 edit(p,'    let mut controls=ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(left.center().x-125.0,(art.bottom()+100.0).min(area.bottom()-65.0)),vec2(250.0,52.0))));',"""    let bar_y=(art.bottom()+90.0).min(area.bottom()-92.0);\n    let bar=Rect::from_center_size(pos2(left.center().x,bar_y),vec2(left.width()*0.74,4.0));\n    let total=app.audio.status.duration().map_or(0.0,|d|d.as_secs_f32());\n    let heard=(app.audio.status.position_smooth().as_secs_f32()-app.audio.status.lyric_latency().as_secs_f32()).clamp(0.0,total.max(0.0));\n    let frac=if total>0.0{heard/total}else{0.0};\n    ui.painter().rect_filled(bar,2.0,Color32::from_white_alpha(45));\n    ui.painter().rect_filled(bar.with_max_x(bar.left()+bar.width()*frac),2.0,Color32::from_white_alpha(220));\n    let time=|v:f32|format!("{:02}:{:02}",v as u32/60,v as u32%60);\n    ui.painter().text(pos2(bar.left(),bar.bottom()+8.0),egui::Align2::LEFT_TOP,time(heard),theme::regular(13.0),theme::text_dim());\n    ui.painter().text(pos2(bar.right(),bar.bottom()+8.0),egui::Align2::RIGHT_TOP,time(total),theme::regular(13.0),theme::text_dim());\n    let mut controls=ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(left.center().x-125.0,(bar_y+30.0).min(area.bottom()-58.0)),vec2(250.0,52.0))));""")
 edit(p,'    egui::ScrollArea::vertical().id_salt("plain-lyrics").auto_shrink(false).show(&mut child, |ui| {',"""    let mut scroll=egui::ScrollArea::vertical().id_salt("plain-lyrics").auto_shrink(false);\n    #[cfg(target_os = "tvos")]\n    {\n        let command=super::tv_navigation::take_lyric_command(child.ctx());\n        let key=egui::Id::new(("tv-plain-lyrics-offset",id));\n        if command.step!=0{let at=child.ctx().data(|d|d.get_temp::<f32>(key)).unwrap_or(0.0);scroll=scroll.vertical_scroll_offset((at+command.step as f32*70.0).max(0.0));}\n    }\n    let out=scroll.show(&mut child, |ui| {""")
 edit(p,'        ui.add_space(80.0);\n    });\n    copied_toast(app, copied);','        ui.add_space(80.0);\n    });\n    #[cfg(target_os = "tvos")]\n    child.ctx().data_mut(|d|d.insert_temp(egui::Id::new(("tv-plain-lyrics-offset",id)),out.state.clamped_offset().y));\n    copied_toast(app, copied);')
+
+# Floating TV player, same action system and original transport controls.
+p="src/ui/mod.rs"
+edit(p,'''            let fill = shell::bar_fill(shell::flat_bar_color(self), look, 1.0);
+            let bar_frame = egui::Frame::new()
+                .fill(fill)
+                .inner_margin(egui::Margin { left: 32, right: 32, top: 0, bottom: 12 });
+            egui::Panel::bottom("player").resizable(false)
+                .exact_size(self.bar_height())
+                .frame(if over_np.is_some() { egui::Frame::new() } else { bar_frame })
+                .show_separator_line(false)
+                .show(ui, |ui| {
+                    if bar_light != light {
+                        ui.style_mut().visuals = ctx.global_style().visuals.clone();
+                    }
+                    if let Some(layer) = over_np {
+                        let r = ui.max_rect();
+                        let mut bar = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(r));
+                        bar.painter().add(bar_frame.paint(r));
+                        bar_layer_state(&ctx, layer, r);
+                        shell::player_bar(self, &mut bar, now);
+                    } else {
+                        shell::player_bar(self, ui, now);
+                    }
+                });''','''            // One floating, dark glass-like tray. The original player_bar keeps its
+            // shuffle, previous, play/pause, next, repeat, volume, lyrics, queue, and expand actions.
+            egui::Panel::bottom("player").resizable(false)
+                .exact_size(self.bar_height()+12.0)
+                .frame(egui::Frame::new())
+                .show_separator_line(false)
+                .show(ui, |ui| {
+                    if bar_light != light {
+                        ui.style_mut().visuals = ctx.global_style().visuals.clone();
+                    }
+                    let slot=ui.max_rect();
+                    let pill=egui::Rect::from_min_max(slot.min+egui::vec2(28.0,4.0),slot.max-egui::vec2(28.0,12.0));
+                    let mut builder=egui::UiBuilder::new().max_rect(pill.shrink2(egui::vec2(18.0,8.0)));
+                    if let Some(layer)=over_np {builder=builder.layer_id(layer);bar_layer_state(&ctx,layer,pill);}
+                    let mut bar=ui.new_child(builder);
+                    bar.painter().rect_filled(pill,26.0,theme::shade(0.82));
+                    bar.painter().rect_stroke(pill.shrink(1.0),26.0,egui::Stroke::new(1.0,Color32::from_white_alpha(54)),egui::StrokeKind::Inside);
+                    bar.set_clip_rect(pill.intersect(ctx.viewport_rect()));
+                    shell::player_bar(self,&mut bar,now);
+                });''')
+p="src/ui/shell.rs"
+edit(p,'let inset = if look.chrome.player_bar == crate::preset::PlayerBar::Floating { look.chrome.bar_radius.min(full.height() / 2.0) } else { 0.0 };','let inset = if cfg!(target_os = "tvos") { 12.0 } else if look.chrome.player_bar == crate::preset::PlayerBar::Floating { look.chrome.bar_radius.min(full.height() / 2.0) } else { 0.0 };')
+edit(p,'if chrome.bar_tint.len() >= 2 && chrome.bar_tint_alpha > 0.0 && !theme::light() {','if !cfg!(target_os = "tvos") && chrome.bar_tint.len() >= 2 && chrome.bar_tint_alpha > 0.0 && !theme::light() {')
+edit(p,'if chrome.player_bar != crate::preset::PlayerBar::Floating {','if !cfg!(target_os = "tvos") && chrome.player_bar != crate::preset::PlayerBar::Floating {')
+edit(p,'    if chrome.bar_cover_alpha > 0.0\n        && !app.np_open','    if !cfg!(target_os = "tvos") && chrome.bar_cover_alpha > 0.0\n        && !app.np_open')
+print("Floating TV mini tray, original transport actions retained")
