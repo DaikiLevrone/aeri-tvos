@@ -260,7 +260,7 @@ pub(super) fn route_remote(app:&mut App,ctx:&egui::Context,raw:&mut egui::RawInp
   match key{
    egui::Key::ArrowUp=>c.index=c.index.saturating_sub(1),
    egui::Key::ArrowDown=>c.index=(c.index+1).min(count.saturating_sub(1)),
-   egui::Key::Enter=>ctx.data_mut(|d|d.insert_temp(setting_id().with("activate"),true)),
+   egui::Key::Enter=>{ctx.data_mut(|d|d.insert_temp(setting_id().with("activate"),true));},
    egui::Key::Escape if c.page!=0=>{c=SettingCursor{page:0,index:c.page.saturating_sub(1) as usize,pending:true};},
    _=>return
   }
@@ -291,7 +291,7 @@ pub(super) fn route_remote(app:&mut App,ctx:&egui::Context,raw:&mut egui::RawInp
  let dir=match key{egui::Key::ArrowUp=>Direction::Up,egui::Key::ArrowDown=>Direction::Down,egui::Key::ArrowLeft=>Direction::Left,egui::Key::ArrowRight=>Direction::Right,
   egui::Key::Enter=>{match c.zone{
    HomeZone::Header=>show_menu(ctx),
-   HomeZone::Cards=>ctx.data_mut(|d|d.insert_temp(cursor_id().with("activate"),true)),
+   HomeZone::Cards=>{ctx.data_mut(|d|d.insert_temp(cursor_id().with("activate"),true));},
    HomeZone::Mini=>return,
   }consume(raw,key);ctx.request_repaint();return;},_=>return};
  if c.zone==HomeZone::Mini&&!matches!(dir,Direction::Up){return;}
