@@ -142,6 +142,22 @@ edit(p,'    // Downloads are on this computer; the rest is the account\'s.',''' 
     if !app.logged_in && tab==LibTab::Playlists && super::google_tv::draw_library(app,ui){return;}
     // Downloads are on this computer; the rest is the account's.''')
 edit('src/ui/tv_navigation.rs','row("Mis playlists de Google","Conectar / importar".into(),SettingAction::Google)','row("Cuenta de Google",{let n=super::google_tv::account_label();if n.is_empty(){"Conectar".into()}else{n}},SettingAction::Google)')
+# One scrolling owner per Home rail: no drag/inertia or second card scroll request.
+edit('src/ui/pages.rs','''let mut strip=egui::ScrollArea::horizontal().id_salt(id)
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).auto_shrink([false,true]);
+        if selected&&cursor.pending{
+            let x=cursor.col as f32*(card_px+18.0)-(ui.available_width()-card_px)*0.5;
+            strip=strip.horizontal_scroll_offset(x.max(0.0));
+        }''','''let mut strip=egui::ScrollArea::horizontal().id_salt(id)
+            .scroll_source(egui::scroll_area::ScrollSource::NONE)
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).auto_shrink([false,true]);
+        if selected{
+            let max=(cards.len() as f32*(card_px+18.0)-18.0-ui.available_width()).max(0.0);
+            let target=(cursor.col as f32*(card_px+18.0)-(ui.available_width()-card_px)*0.5).clamp(0.0,max);
+            let offset=ui.ctx().animate_value_with_time(egui::Id::new(id).with("rail-focus-offset"),target,0.16);
+            strip=strip.horizontal_scroll_offset(offset);
+        }''')
+edit('src/ui/widgets.rs','if jump{resp.request_focus();resp.scroll_to_me(None);}', 'if jump{resp.request_focus();}')
 # Lyrics are requested when playback begins, using original scheduler and cache (once per track).
 edit('src/ui/playback.rs','let seen = super::lyrics_ask::Seen { on_screen: self.lyrics_on_screen(), hidden: self.window_hidden, playing: heard };','let tv_lyrics_eager=cfg!(target_os="tvos") && self.playing() && !self.window_hidden;\n        let seen = super::lyrics_ask::Seen { on_screen: self.lyrics_on_screen() || tv_lyrics_eager, hidden: self.window_hidden, playing: heard };')
 # System Now Playing receives branded artwork; retain image and dynamically choose a translucent contrasting label.
