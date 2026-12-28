@@ -1,0 +1,59 @@
+name: ONNX Runtime 1.24.4 for Apple TV
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ort-tvos:
+    runs-on: macos-26
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        id: ort
+        with:
+          path: ort-tvos-runtime
+          key: onnxruntime-tvos-1.24.4-arm64-v1
+      - name: Build canonical Microsoft ONNX Runtime for tvOS ARM64
+        if: steps.ort.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.24.4 --single-branch --recurse-submodules --shallow-submodules --progress https://github.com/microsoft/onnxruntime.git "$RUNNER_TEMP/ort"
+          cd "$RUNNER_TEMP/ort"
+          git rev-parse HEAD
+          grep -q 'args.tvos' tools/ci_build/build.py
+          python3 -m venv "$RUNNER_TEMP/ort-venv"
+          source "$RUNNER_TEMP/ort-venv/bin/activate"
+          pip install --disable-pip-version-check numpy packaging flatbuffers
+          ./build.sh --config Release --use_xcode --build_apple_framework --tvos --apple_sysroot appletvos --osx_arch arm64 --apple_deploy_target 17.0 --build_dir "$RUNNER_TEMP/ort-build" --parallel 4 --skip_tests --use_coreml --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF onnxruntime_ENABLE_CPUINFO=OFF
+          dest="$GITHUB_WORKSPACE/ort-tvos-runtime"
+          mkdir -p "$dest"
+          framework=$(find "$RUNNER_TEMP/ort-build" -type d -name onnxruntime.framework ! -path '*/static_framework/*' -print -quit)
+          test -n "$framework"
+          cp -R "$framework" "$dest/"
+          cp LICENSE "$dest/ONNXRuntime-LICENSE"
+          cp ThirdPartyNotices.txt "$dest/ONNXRuntime-ThirdPartyNotices.txt"
+      - name: Verify device framework and exported API
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=ort-tvos-runtime/onnxruntime.framework/onnxruntime
+          test -s "$binary"
+          xcrun lipo "$binary" -verify_arch arm64
+          xcrun vtool -show-build "$binary" | tee platform.txt
+          grep -q 'TVOS' platform.txt
+          xcrun nm -gU "$binary" | grep -F '_OrtGetApiBase'
+          test -s ort-tvos-runtime/ONNXRuntime-LICENSE
+          du -sh ort-tvos-runtime
+      - uses: actions/cache/save@v4
+        if: steps.ort.outputs.cache-hit != 'true'
+        with:
+          path: ort-tvos-runtime
+          key: onnxruntime-tvos-1.24.4-arm64-v1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: onnxruntime-1.24.4-tvos-arm64
+          path: ort-tvos-runtime/
+          if-no-files-found: error
