@@ -42,3 +42,6 @@ new={
 }
 for k,v in new.items():print(("PASS" if v else "FAIL")+": "+k)
 assert all(new.values())
+
+assert "One floating, dark glass-like tray" in m and "shell::player_bar(self,&mut bar,now)" in m and "icon::SHUFFLE" in s and "icon::LIST_MUSIC" in s and "icon::MIC_VOCAL" in s
+print("PASS: compact floating TV mini retains original transport controls")
