@@ -10,6 +10,8 @@ checks={
  'system artwork branding':('tvos/native-media.m',['daikiBrandArtwork','pathForResource:@"daiki-music" ofType:@"png"']),
  'single Home scrolling owner':('src/ui/pages.rs',['ScrollSource::NONE','rail-focus-offset']),
  'no conflicting card scroll':('src/ui/widgets.rs',['if jump{resp.request_focus();}']),
+ 'persistent brand switch':('src/ui/tv_navigation.rs',['Mostrar marca Daiki Music','brand_enabled','set_brand_clock']),
+ 'original animated background clock':('src/ui/shell.rs',['set_brand_clock(app.bg_time)','tv_lyrics_motion','app.bg_time += dt']),
  'immediate TV lyrics':('src/ui/playback.rs',['tv_lyrics_eager']),
 }
 fail=[]
