@@ -1,0 +1,248 @@
+name: Daiki Music TV V27 native UIKit catalogue
+on:
+  push:
+    branches: [tvos-native-v27]
+    paths: [".github/workflows/tvos-reference27.yml", "tvos-reference27.py", "regression27.py", "native-*27.*"]
+  workflow_dispatch:
+    inputs:
+      runner:
+        type: choice
+        options: [macos-26-intel, macos-26]
+        default: macos-26-intel
+permissions:
+  contents: read
+  actions: read
+jobs:
+  tvos:
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Reconstruct original source and run all existing validations
+        id: prep
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/runner-venv"
+          "$RUNNER_TEMP/runner-venv/bin/pip" install PyYAML==6.0.2
+          "$RUNNER_TEMP/runner-venv/bin/python" - <<'PYCODE'
+          import yaml,os,subprocess,hashlib
+          from pathlib import Path
+          p=Path('.github/workflows/tvos-bootstrap.yml')
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='ba52b63dfae5b65f396694c3600902835658ec795ebc6d67754ebadbc6db309f'
+          steps=yaml.load(p.read_text(),Loader=yaml.BaseLoader)['jobs']['tvos']['steps']
+          env=dict(os.environ)
+          for i in list(range(1,14))+[15]:
+              print('::group::'+steps[i]['name'],flush=True)
+              subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail','-c',steps[i]['run']],env=env,check=True)
+              for line in Path(env['GITHUB_ENV']).read_text().splitlines():
+                  if '=' in line:
+                      k,v=line.split('=',1);env[k]=v
+              print('::endgroup::',flush=True)
+          PYCODE
+          echo '12d2356e3c0e576bacf929d0bc7c69f2289fc5e99d59cbd223fed778c5a0eb48  tvos-fast-provision13.py' | shasum -a 256 -c -
+          python3 tvos-fast-provision13.py
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('source/tvos/build-aether.sh')
+          s=p.read_text()
+          a='xcrun lipo -verify_arch arm64 "$f/$name"'
+          assert s.count(a)==1
+          p.write_text(s.replace(a,'xcrun lipo "$f/$name" -verify_arch arm64'))
+          PYCODE
+          echo '910a2c8f4879076f934cd3d0124a6a338f6e8fe60858e09ab0847bbe84b5891c  tvos-account-fix14.py' | shasum -a 256 -c -
+          echo 'cb596702c709fed027a4ed46a61561bf877b3c8768fca8645ef823e360ab3ac0  regression14.py' | shasum -a 256 -c -
+          curl --retry 3 --max-time 45 -fsSL https://raw.githubusercontent.com/nayuki/QR-Code-generator/v1.8.0/rust/src/lib.rs -o qrcodegen14.rs
+          echo 'a4546464799faaea27393dd60a24be08349618fb98333decbaf686d4c98ca410  qrcodegen14.rs' | shasum -a 256 -c -
+          if python3 regression14.py; then echo 'Build14 regression must fail before fix'; exit 1; fi
+          python3 tvos-account-fix14.py
+          python3 regression14.py
+          echo 'd432607fc87b2f532a6f99838711a43e938fb3ab9633a42496d6de85ed6d0049  tvos-ui-fix15.py' | shasum -a 256 -c -
+          echo 'dae5bb1d82b786060b3f6b1fb07932d28a7626c87f40110f75c4af4ae778c558  ui-regression15.py' | shasum -a 256 -c -
+          if python3 ui-regression15.py; then echo "Build15 UI must fail before fix"; exit 1; fi
+          python3 tvos-ui-fix15.py
+          python3 ui-regression15.py
+          echo '531e6c7c9068d8486250bf6d00046a537a482dd2371b0b8637e1b8c548e21175  tvos-karaoke-fix16.py' | shasum -a 256 -c -
+          echo 'df88a98bb6e0af20960f79cc8edbfbd69057d17783c662ee2ac763bec948adda  camera-background16.py' | shasum -a 256 -c -
+          echo '9baa0ce4f654a1cc0e20d68837016df09d15f1cb093812d5fc0e3b4f6cb39d77  sing-controls16.py' | shasum -a 256 -c -
+          echo '5a892f07f4ace361ebf1850abc41923d6af171fde8aa810aaa5b0ee9f0f1d75f  karaoke-regression16.py' | shasum -a 256 -c -
+          echo 'a7c32a932f53f571d43bb29447ab87f00d14b40b5c1ead53886b56cf9fd6b247  sing-controls-regression16.py' | shasum -a 256 -c -
+          if python3 karaoke-regression16.py; then echo 'Karaoke regression must fail before fix'; exit 1; fi
+          python3 tvos-karaoke-fix16.py
+          python3 camera-background16.py
+          python3 sing-controls16.py
+          python3 karaoke-regression16.py
+          python3 sing-controls-regression16.py
+          echo '20431574e1b51d02e5df7cb4dd72d2b8f03c8a2f5485faa86d2f2478356894d4  tvos-personal-search17.py' | shasum -a 256 -c -
+          echo '679872a7869cd5d31ca769d2af482acbe7608f2ca08ba54a140b03ab48c6aaf2  personal-regression17.py' | shasum -a 256 -c -
+          if python3 personal-regression17.py; then echo 'Personal regression must fail before fix'; exit 1; fi
+          python3 tvos-personal-search17.py
+          python3 personal-regression17.py
+          echo '5b7afd7149c2510911ecd8563a4f73bd75c0e7c13304991b86d4f564c892bd37  tvos-continuity-fix17.py' | shasum -a 256 -c -
+          echo '69cb6966b7efdb5a76cb693fa86f05640e971eae50ccc8cab838550c8e664222  continuity-regression17.py' | shasum -a 256 -c -
+          if python3 continuity-regression17.py; then echo 'Continuity regression must fail before fix'; exit 1; fi
+          "$RUNNER_TEMP/icon-venv/bin/python" tvos-continuity-fix17.py
+          python3 continuity-regression17.py
+          python3 personal-regression17.py
+          echo '88f8e3430d57a9fc2fa2df40af9d85dc363d5e050f867cc9a6976a1144b12dbe  tvos-original-feed18.py' | shasum -a 256 -c -
+          echo '12567f71749f283c75de7ecc700a09d9818e714e64e1ae8945bcec240e10e034  feed-regression18.py' | shasum -a 256 -c -
+          if python3 feed-regression18.py; then echo 'Regression must fail before patch'; exit 1; fi
+          python3 tvos-original-feed18.py
+          python3 feed-regression18.py
+          echo '784cc9e29209432f7194e987a9b9047b62d2abb46adc09fce01352563e99693b  tvos-reference19.patch' | shasum -a 256 -c -
+          echo '51c549b89c7a50662e1b2cf8aa6bd784a944b4f934c8957afb33f8669c604549  redesign19-regression.py' | shasum -a 256 -c -
+          if python3 redesign19-regression.py; then echo 'Reference layout regression must fail before patch'; exit 1; fi
+          git -C source apply --check ../tvos-reference19.patch
+          git -C source apply ../tvos-reference19.patch
+          python3 redesign19-regression.py
+          python3 feed-regression18.py
+          python3 - <<'PYCODE'
+          import plistlib
+          from pathlib import Path
+          for p in Path("source/tvos").rglob("*.plist"):
+              try: d=plistlib.loads(p.read_bytes())
+              except Exception: continue
+              if d.get("CFBundleVersion")=="18":
+                  d["CFBundleVersion"]="19"
+                  p.write_bytes(plistlib.dumps(d))
+          PYCODE
+          echo 'adb084e694e36980954a660741c53453269919941aabc2e861cd3f1e887e2119  tvos-repair20.py' | shasum -a 256 -c -
+          echo '4cb6eb7ed2edf936246c83bcb68c84f77bc49389984ee7e9f41f79957b2a1777  regression20.py' | shasum -a 256 -c -
+          if python3 regression20.py; then echo 'V20 regression must fail before patch'; exit 1; fi
+          python3 tvos-repair20.py
+          python3 regression20.py
+          echo 'e4b688d0075a8f7ad20f1a7c215deb1fe6b229cd17e53b3d34abfa03b525da71  tvos-reference21.py' | shasum -a 256 -c -
+          echo '585d42df2e3e5bc7d0da028dd746cddf7ae8852487169ef341020d6fe22a3015  regression21.py' | shasum -a 256 -c -
+          if python3 regression21.py; then echo 'V21 regression must fail before patch'; exit 1; fi
+          python3 tvos-reference21.py
+          python3 regression21.py
+          python3 regression20.py
+          echo '932df8ce61128a4a51dab7f6bf9ce0d9c98d8e71662bb2611e84e5d700decad1  tvos-reference22.py' | shasum -a 256 -c -
+          echo 'ef6255b038fc16c93d0a7a9cdea992a01acdb7f705905cbfba1c8c566c1231ec  regression22.py' | shasum -a 256 -c -
+          if python3 regression22.py; then echo "V22 regression must fail before patch"; exit 1; fi
+          python3 tvos-reference22.py
+          python3 regression22.py
+          python3 regression20.py
+          if python3 regression23.py; then echo "V23 must fail before patch"; exit 1; fi
+          python3 tvos-reference23.py
+          python3 regression23.py
+          if python3 regression24.py; then echo 'V24 must fail before patch'; exit 1; fi
+          python3 tvos-reference24.py
+          python3 regression24.py
+          if python3 regression25.py; then echo 'V25 must fail before patch'; exit 1; fi
+          python3 tvos-reference25.py
+          python3 regression25.py
+          if python3 regression26.py; then echo 'V26 must fail before patch'; exit 1; fi
+          python3 tvos-reference26.py
+          python3 regression26.py
+          if python3 regression27.py; then echo 'V27 must fail before patch'; exit 1; fi
+          python3 tvos-reference27.py
+          python3 regression27.py
+          rustc --edition 2024 --test source/src/ui/native_browse_protocol.rs -o "$RUNNER_TEMP/native-browse-protocol-tests"
+          "$RUNNER_TEMP/native-browse-protocol-tests"
+          rustc --edition 2024 --test source/src/tvos_layout.rs -o "$RUNNER_TEMP/tvos-layout-tests"
+          "$RUNNER_TEMP/tvos-layout-tests"
+          sdk="$(xcrun --sdk appletvos --show-sdk-path)"
+          xcrun --sdk appletvos clang -target arm64-apple-tvos17.0 -isysroot "$sdk" -fobjc-arc -fblocks -fsyntax-only source/tvos/native-media.m
+      - name: Test native UIKit navigation in tvOS simulator when available
+        shell: bash
+        run: python3 native-browse-smoke27.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            source/target
+          key: aeri-tvos-v2-${{ inputs.runner || 'macos-26-intel' }}-${{ steps.prep.outputs.stamp }}-fast16-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            aeri-tvos-v2-${{ inputs.runner || 'macos-26-intel' }}-${{ steps.prep.outputs.stamp }}-fast16-${{ hashFiles('source/Cargo.lock') }}-
+            aeri-tvos-v2-${{ inputs.runner || 'macos-26-intel' }}-${{ steps.prep.outputs.stamp }}-fast16-
+      - uses: actions/cache/restore@v4
+        id: spatial
+        with:
+          path: source/tvos/aether-output
+          key: spatial-v13-${{ inputs.runner || 'macos-26-intel' }}-${{ steps.prep.outputs.stamp }}-${{ hashFiles('source/tvos/AetherBridge/**','source/tvos/build-aether.sh') }}
+      - name: Build pinned AetherEngine snapshots
+        if: steps.spatial.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        shell: bash
+        run: bash source/tvos/build-aether.sh
+      - name: Verify real spatial audio runtime
+        id: spatial_verify
+        shell: bash
+        run: |
+          test -s source/tvos/aether-output/AetherEngine-LICENSE
+          bin=source/tvos/aether-output/Frameworks/DaikiAetherBridge.framework/DaikiAetherBridge
+          if [[ ! -f "$bin" ]]; then bin=source/tvos/aether-output/Frameworks/libDaikiAetherBridge.dylib; fi
+          xcrun lipo "$bin" -verify_arch arm64
+          echo "small=$([[ $(du -sk source/tvos/aether-output | cut -f1) -lt 1048576 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.spatial.outputs.cache-hit != 'true' && steps.spatial_verify.outputs.small == 'true'
+        with:
+          path: source/tvos/aether-output
+          key: ${{ steps.spatial.outputs.cache-primary-key }}
+      - uses: actions/cache/restore@v4
+        id: ort_runtime
+        with:
+          path: ort-tvos-runtime
+          key: onnxruntime-tvos-1.24.4-arm64-v1
+      - uses: actions/download-artifact@v4
+        if: steps.ort_runtime.outputs.cache-hit != 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: '52239418006'
+          repository: ${{ github.repository }}
+          name: onnxruntime-1.24.4-tvos-arm64
+          path: ort-tvos-runtime
+      - name: Verify device ONNX runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=ort-tvos-runtime/onnxruntime.framework/onnxruntime
+          test -s "$bin"
+          xcrun lipo "$bin" -verify_arch arm64
+          xcrun vtool -show-build "$bin" | tee ort-platform.txt
+          grep -q 'TVOS' ort-platform.txt
+          xcrun nm -gU "$bin" | grep -F '_OrtGetApiBase'
+          test -s ort-tvos-runtime/ONNXRuntime-LICENSE
+          test -s ort-tvos-runtime/ONNXRuntime-ThirdPartyNotices.txt
+      - name: Check tvOS Rust target
+        shell: bash
+        run: |
+          export SDKROOT="$(xcrun --sdk appletvos --show-sdk-path)"
+          export TVOS_DEPLOYMENT_TARGET=17.0
+          cd source
+          set -o pipefail
+          cargo check --locked --target aarch64-apple-tvos
+      - name: Compile the single tvOS IPA
+        shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
+          CARGO_PROFILE_RELEASE_INCREMENTAL: 'true'
+        run: |
+          cd source
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('tvos/build-ipa.sh')
+          s=p.read_text()
+          a='xcrun lipo -verify_arch arm64 "$bin"'
+          assert s.count(a)==1
+          p.write_text(s.replace(a,'xcrun lipo "$bin" -verify_arch arm64'))
+          PYCODE
+          bash tvos/build-ipa.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DaikiMusic-tvOS-V27-unsigned
+          path: source/dist/AeriTV-0.5.1-unsigned.ipa
+          if-no-files-found: error
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            source/target
+          key: aeri-tvos-v2-${{ inputs.runner || 'macos-26-intel' }}-${{ steps.prep.outputs.stamp }}-fast16-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
