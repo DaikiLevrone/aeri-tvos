@@ -7,6 +7,7 @@ m=(s/"tvos/native-media.m").read_text(encoding="utf-8")
 u=(s/"src/ui/mod.rs").read_text(encoding="utf-8")
 assert 'native_browse::frame(self,&ctx,now)' in u
 assert 'native_browse::owns_input()' in u
+assert 'glassButtonConfiguration' in m and '@available(tvOS 26.0' in m
 assert 'UICollectionViewCompositionalLayout' in m and 'didUpdateFocusInContext' in m
 assert 'app.home.as_ref()' in r and 'google_tv::account_shelves()' in r
 assert 'Page::Explore' in r and 'Page::Library' in r and 'Page::Search' in r

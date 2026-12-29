@@ -35,7 +35,8 @@ static void verify(BOOL condition,NSString *msg){if(!condition){NSLog(@"NATIVE_B
   [category sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
   verify(daiki_browse_take(&rev,&action)&&rev==17&&action==5,@"library category route");
   daiki_browse_hide();verify(daiki_browse_visible()==0&&c.view.hidden,@"now playing fallback releases native focus ownership");
-  NSLog(@"NATIVE_BROWSE_SMOKE_PASS attached focusable cell menu search selection category hide");
+  if(@available(tvOS 26.0,*)){verify(browseUsesNativeGlass(),@"native Glass configuration on tvOS 26");}
+  NSLog(@"NATIVE_BROWSE_SMOKE_PASS attached focusable cell menu search selection category hide; glass=%d",browseUsesNativeGlass());
   exit(0);
  });
 }

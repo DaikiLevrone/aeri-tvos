@@ -29,6 +29,23 @@ int daiki_browse_take(uint64_t *revision,int *action){
 int daiki_browse_visible(void){return atomic_load(&daikiBrowseVisible);}
 static UIColor *browseInk(void){return [UIColor colorWithRed:.07 green:.10 blue:.14 alpha:1];}
 static UIColor *browseDim(void){return [UIColor colorWithRed:.25 green:.29 blue:.35 alpha:1];}
+// UIKit, not a painted approximation, supplies the native glass material on tvOS 26.
+static BOOL browseUsesNativeGlass(void){
+#if defined(__TV_OS_VERSION_MAX_ALLOWED) && __TV_OS_VERSION_MAX_ALLOWED >= 260000
+ if(@available(tvOS 26.0,*))return YES;
+#endif
+ return NO;
+}
+static UIButtonConfiguration *browsePillConfiguration(BOOL glass){
+#if defined(__TV_OS_VERSION_MAX_ALLOWED) && __TV_OS_VERSION_MAX_ALLOWED >= 260000
+ if(@available(tvOS 26.0,*)){if(glass)return [UIButtonConfiguration glassButtonConfiguration];}
+#endif
+ if(glass){
+   UIButtonConfiguration *cfg=[UIButtonConfiguration filledButtonConfiguration];
+   cfg.baseBackgroundColor=[UIColor colorWithWhite:1 alpha:.53];return cfg;
+ }
+ return [UIButtonConfiguration plainButtonConfiguration];
+}
 static UILabel *browseLabel(CGFloat point,UIFontWeight weight,UIColor *color){
  UILabel *label=[UILabel new];label.font=[UIFont systemFontOfSize:point weight:weight];label.textColor=color;label.numberOfLines=1;label.lineBreakMode=NSLineBreakByTruncatingTail;return label;
 }
@@ -71,7 +88,8 @@ static BOOL browseArtURL(NSURL *url){
  self.accessibilityLabel=self.subtitle.text.length?[NSString stringWithFormat:@"%@, %@",self.titleText.text,self.subtitle.text]:self.titleText.text;
  self.accessibilityTraits=UIAccessibilityTraitButton;
  BOOL row=[mode isEqualToString:@"list"];BOOL category=[mode isEqualToString:@"categories"];
- self.tile.backgroundColor=row?[UIColor colorWithWhite:1 alpha:.33]:category?[UIColor colorWithRed:.20 green:.43 blue:.62 alpha:1]:UIColor.clearColor;
+ UIColor *categoryColor=[UIColor colorWithHue:((self.titleText.text.hash%16)/16.0) saturation:.69 brightness:.74 alpha:1];
+ self.tile.backgroundColor=row?[UIColor colorWithWhite:1 alpha:.33]:category?categoryColor:UIColor.clearColor;
  self.titleText.textColor=category?UIColor.whiteColor:browseInk();self.subtitle.textColor=category?UIColor.whiteColor:browseDim();
  self.art.hidden=category;
  NSString *key=browseText(item[@"art"]);
@@ -157,10 +175,10 @@ static BOOL browseArtURL(NSURL *url){
 @end
 @implementation DaikiBrowseController
 -(UIButton *)pill:(NSString *)name icon:(NSString *)icon action:(SEL)selector{
- UIButtonConfiguration *configuration=[UIButtonConfiguration filledButtonConfiguration];
+ UIButtonConfiguration *configuration=browsePillConfiguration(YES);
  configuration.title=name;configuration.image=[UIImage systemImageNamed:icon];configuration.imagePadding=12;
  configuration.cornerStyle=UIButtonConfigurationCornerStyleCapsule;configuration.baseForegroundColor=browseInk();
- configuration.baseBackgroundColor=[UIColor colorWithWhite:1 alpha:.53];
+
  configuration.contentInsets=NSDirectionalEdgeInsetsMake(14,23,14,23);
  UIButton *button=[UIButton buttonWithConfiguration:configuration primaryAction:nil];[button addTarget:self action:selector forControlEvents:UIControlEventPrimaryActionTriggered];return button;
 }
@@ -208,7 +226,7 @@ static BOOL browseArtURL(NSURL *url){
   return s;
  }];
  self.collection=[[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:layout];
- self.collection.backgroundColor=UIColor.clearColor;self.collection.clipsToBounds=NO;
+ self.collection.backgroundColor=UIColor.clearColor;self.collection.clipsToBounds=YES;
  self.collection.delegate=self;self.collection.dataSource=self;self.collection.remembersLastFocusedIndexPath=YES;self.collection.showsVerticalScrollIndicator=NO;
  [self.collection registerClass:DaikiBrowseCell.class forCellWithReuseIdentifier:@"tile"];
  [self.collection registerClass:DaikiBrowseHeading.class forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"heading"];
@@ -274,7 +292,10 @@ static BOOL browseArtURL(NSURL *url){
   for(UIView *child in [self.sidebar.arrangedSubviews copy]){[self.sidebar removeArrangedSubview:child];[child removeFromSuperview];}
   for(NSDictionary *category in browseArray(snapshot[@"sidebar"])){
    UIButton *btn=[self pill:browseText(category[@"title"]) icon:browseText(category[@"icon"]) action:@selector(categoryPressed:)];
-   UIButtonConfiguration *cfg=btn.configuration;cfg.titleAlignment=UIButtonConfigurationTitleAlignmentLeading;cfg.baseBackgroundColor=[UIColor colorWithWhite:1 alpha:[category[@"selected"] boolValue]?.70:0];btn.configuration=cfg;
+   BOOL selected=[category[@"selected"] boolValue];UIButtonConfiguration *cfg=browsePillConfiguration(selected);
+   cfg.title=browseText(category[@"title"]);cfg.image=[UIImage systemImageNamed:browseText(category[@"icon"])];cfg.imagePadding=12;
+   cfg.cornerStyle=UIButtonConfigurationCornerStyleCapsule;cfg.baseForegroundColor=browseInk();cfg.titleAlignment=UIButtonConfigurationTitleAlignmentLeading;
+   cfg.contentInsets=NSDirectionalEdgeInsetsMake(14,23,14,23);btn.configuration=cfg;
    btn.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeading;btn.tag=[category[@"action"] integerValue];[self.sidebar addArrangedSubview:btn];
   }
  }
