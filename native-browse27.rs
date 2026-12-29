@@ -212,7 +212,7 @@ fn perform(app:&mut App,ctx:&Context,intent:Intent,now:f64,legacy:Id){
         },
         Intent::Account=>super::google_tv::open(app.backend.data_dir(),ctx),
         Intent::Playing=>if app.current().is_some(){app.np_tab=super::NpTab::Lyrics;app.actions.push(Action::OpenNowPlaying(true));},
-        Intent::Legacy=>ctx.data_mut(|d|d.insert_temp(legacy,app.page.clone())),
+        Intent::Legacy=>{ctx.data_mut(|d|d.insert_temp(legacy,app.page.clone()));},
         Intent::Refresh=>app.refresh(),
         Intent::HomeMore=>if let Some(h)=&mut app.home{
             if h.loading_more.is_none(){if let Some(token)=h.continuation.clone(){h.loading_more=Some(now);app.backend.request(crate::backend::Req::HomeMore(token,app.home_videos));}}
