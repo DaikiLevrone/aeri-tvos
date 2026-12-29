@@ -89,11 +89,22 @@ edit(p,' if(selectedCaptureMode==2&&video){beginCamera(video,generation);return;
  }''')
 edit(p,'   if(mode!=1&&mode!=2)return;','   if(mode!=1&&mode!=2&&mode!=3)return;')
 edit(p,'AVMediaType media=(mode==2)?AVMediaTypeVideo:AVMediaTypeAudio;','AVMediaType media=(mode==1)?AVMediaTypeAudio:AVMediaTypeVideo;')
-# Mic consent must be obtained before combined picker; camera-only stays available if denied.
-edit(p,'       if(!allowed){captureFail(1);return;}presentContinuityPicker(mode,generation);','''       if(!allowed){captureFail(1);return;}
+# Preserve V20's explicitly authorized existing-camera path; the full CI reconstruction includes it.
+old_reuse='''       if(!allowed){captureFail(1);return;}
+       // The user explicitly selected camera; reuse a system-connected camera when present.
+       AVCaptureDevice *existing=(mode==2)?AVCaptureDevice.systemPreferredCamera:nil;
+       if(existing){atomic_store(&captureState,4);beginCamera(existing,generation);}else{presentContinuityPicker(mode,generation);}'''
+old_simple='       if(!allowed){captureFail(1);return;}presentContinuityPicker(mode,generation);'
+new_permission='''       if(!allowed){captureFail(1);return;}
        if(mode==3){[AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL micAllowed){
            dispatch_async(dispatch_get_main_queue(),^{if(generation!=atomic_load(&captureGeneration))return;if(!micAllowed){captureFail(1);return;}presentContinuityPicker(mode,generation);});
-       }];}else presentContinuityPicker(mode,generation);''')
+       }];}else{
+         AVCaptureDevice *existing=(mode==2)?AVCaptureDevice.systemPreferredCamera:nil;
+         if(existing){atomic_store(&captureState,4);beginCamera(existing,generation);}else{presentContinuityPicker(mode,generation);}
+       }'''
+native=(root/p).read_text(encoding='utf8')
+if old_reuse in native:edit(p,old_reuse,new_permission)
+else:edit(p,old_simple,new_permission)
 p='src/ui/tv_navigation.rs'
 edit(p,' fn daiki_capture_frame_copy(serial:u64,p:*mut u8,len:usize)->i32;',' fn daiki_capture_frame_copy(serial:u64,p:*mut u8,len:usize)->i32;\n fn daiki_capture_latest_frame(serial:*mut u64,w:u32,h:u32,p:*mut u8,len:usize)->i32;\n fn daiki_capture_mic_active()->i32;')
 edit(p,'if unsafe{daiki_capture_frame_copy(seq,bgra.as_mut_ptr(),bgra.len())}!=0{','if unsafe{daiki_capture_latest_frame(&mut seq,w,h,bgra.as_mut_ptr(),bgra.len())}!=0{')
