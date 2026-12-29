@@ -16,13 +16,14 @@ with tempfile.TemporaryDirectory() as tmp:
     (app/"Info.plist").write_bytes(plistlib.dumps({
       "CFBundleIdentifier":appid,"CFBundleExecutable":"DaikiBrowseSmoke","CFBundleName":"DaikiBrowseSmoke",
       "CFBundlePackageType":"APPL","CFBundleVersion":"1","CFBundleShortVersionString":"1.0","MinimumOSVersion":"17.0",
-      "UIDeviceFamily":[3],"UIApplicationSceneManifest":{"UIApplicationSupportsMultipleScenes":False,
+      "UIDeviceFamily":[3],"CFBundleSupportedPlatforms":["AppleTVSimulator"],"UIApplicationSceneManifest":{"UIApplicationSupportsMultipleScenes":False,
         "UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneConfigurationName":"Smoke","UISceneDelegateClassName":"SmokeScene"}]}}
     }))
     sdk=output("xcrun","--sdk","appletvsimulator","--show-sdk-path").strip()
     arch=platform.machine()
     invoke("xcrun","--sdk","appletvsimulator","clang","-target",arch+"-apple-tvos17.0-simulator","-isysroot",sdk,
-      "-fobjc-arc","-fblocks","native-browse-smoke27.m","-framework","UIKit","-framework","Foundation","-framework","QuartzCore","-o",str(app/"DaikiBrowseSmoke"))
+      "-fobjc-arc","-fblocks","native-browse-smoke27.m","-framework","UIKit","-framework","Foundation","-framework","QuartzCore","-framework","CoreGraphics","-o",str(app/"DaikiBrowseSmoke"))
+    invoke("codesign","--force","--sign","-",str(app))
     if device["state"]!="Booted":invoke("xcrun","simctl","boot",udid)
     invoke("xcrun","simctl","bootstatus",udid,"-b",timeout=180)
     invoke("xcrun","simctl","install",udid,str(app))

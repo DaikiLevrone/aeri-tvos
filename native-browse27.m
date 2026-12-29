@@ -214,7 +214,7 @@ static BOOL browseArtURL(NSURL *url){
   NSCollectionLayoutItem *item=[NSCollectionLayoutItem itemWithLayoutSize:itemSize];item.contentInsets=NSDirectionalEdgeInsetsMake(6,6,6,6);
   NSCollectionLayoutDimension *groupW=(list||grid||cat)?[NSCollectionLayoutDimension fractionalWidthDimension:1]:[NSCollectionLayoutDimension absoluteDimension:tile+12];
   NSCollectionLayoutSize *groupSize=[NSCollectionLayoutSize sizeWithWidthDimension:groupW heightDimension:[NSCollectionLayoutDimension absoluteDimension:height+12]];
-  NSCollectionLayoutGroup *group=(grid||cat)?[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:groupSize subitem:item count:cols]:[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:groupSize subitems:@[item]];
+  NSCollectionLayoutGroup *group=(grid||cat)?[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:groupSize repeatingSubitem:item count:cols]:[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:groupSize subitems:@[item]];
   if(grid||cat)group.interItemSpacing=[NSCollectionLayoutSpacing fixedSpacing:12];
   NSCollectionLayoutSection *s=[NSCollectionLayoutSection sectionWithGroup:group];s.interGroupSpacing=12;s.contentInsets=NSDirectionalEdgeInsetsMake(12,0,35,0);
   if(!list&&!grid&&!cat)s.orthogonalScrollingBehavior=UICollectionLayoutSectionOrthogonalScrollingBehaviorContinuousGroupLeadingBoundary;
