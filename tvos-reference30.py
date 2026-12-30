@@ -15,7 +15,7 @@ def patch_native(s):
       "int daiki_browse_visible(void){return atomic_load(&daikiBrowseVisible);}\nint daiki_browse_focus_owned(void){return atomic_load(&daikiBrowseFocusOwned);}")
     e("@property(nonatomic,strong) NSIndexPath *lastFocus;","@property(nonatomic,strong) NSIndexPath *lastFocus;\n@property(nonatomic,strong) UIFocusGuide *catalogueGuide;\n-(NSIndexPath *)firstFocusableIndexPath;\n-(void)restoreCatalogueFocus;\n-(void)refreshFocusOwnership;")
     e("self.collection.delegate=self;self.collection.dataSource=self;self.collection.remembersLastFocusedIndexPath=YES;self.collection.showsVerticalScrollIndicator=NO;",
-      "self.collection.delegate=self;self.collection.dataSource=self;self.collection.allowsFocus=YES;self.collection.allowsSelection=YES;self.collection.selectionFollowsFocus=NO;self.collection.remembersLastFocusedIndexPath=YES;self.collection.showsVerticalScrollIndicator=NO;")
+      "self.collection.delegate=self;self.collection.dataSource=self;self.collection.allowsFocus=YES;self.collection.allowsSelection=YES;self.collection.remembersLastFocusedIndexPath=YES;self.collection.showsVerticalScrollIndicator=NO;")
     e("[self.view addSubview:self.collection];[self.view bringSubviewToFront:self.headerButton];",
       """[self.view addSubview:self.collection];[self.view bringSubviewToFront:self.headerButton];
  self.catalogueGuide=[UIFocusGuide new];[self.view addLayoutGuide:self.catalogueGuide];

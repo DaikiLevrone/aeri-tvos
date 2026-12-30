@@ -13,6 +13,7 @@ sync=s[start:s.index("void daiki_browse_hide",start)]
 pref=s[s.rfind("-(NSIndexPath *)indexPathForPreferredFocusedViewInCollectionView:"):start]
 controller=s[s.rfind("@implementation DaikiBrowseController"):start]
 checks={
+ "tvOS API availability (no iOS-only selectionFollowsFocus)": "selectionFollowsFocus" not in controller,
  "mount before applying first snapshot":sync.index("[host.view addSubview:")<sync.index("[daikiBrowseController applySnapshot:"),
  "explicit collection focus enabled":"self.collection.allowsFocus=YES" in controller and "canFocusItemAtIndexPath" in controller,
  "valid first focus target on first page": "firstFocusableIndexPath" in pref,
