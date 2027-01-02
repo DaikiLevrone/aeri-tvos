@@ -23,8 +23,7 @@ def patch(s):
 -(void)remoteMove:(CGPoint)delta from:(UIView *)current;''')
     s=rep(s,'[self.view addGestureRecognizer:menuTap];','''[self.view addGestureRecognizer:menuTap];
  self.remotePan=[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(remotePanChanged:)];
- self.remotePan.allowedTouchTypes=@[@(UITouchTypeIndirect)];
- self.remotePan.allowedPressTypes=@[];
+ self.remotePan.allowedTouchTypes=@[@(UITouchTypeIndirect),@(UITouchTypeIndirectPointer)];
  self.remotePan.cancelsTouchesInView=NO;
  self.remotePan.delaysTouchesBegan=NO;
  self.remotePan.delaysTouchesEnded=NO;
@@ -38,8 +37,12 @@ def patch(s):
 -(void)remoteBegin {
  if(self.view.hidden||!self.view.window||self.remoteGestureActive)return;
  id<UIFocusItem> focus=[UIFocusSystem focusSystemForEnvironment:self.view].focusedItem;
- self.remoteStartFocus=[focus isKindOfClass:UIView.class]?(UIView *)focus:nil;
- self.remoteGestureActive=YES;
+ UIView *start=[focus isKindOfClass:UIView.class]?(UIView *)focus:nil;
+ if(!start&&self.lastFocus)start=[self.collection cellForItemAtIndexPath:self.lastFocus];
+ if(!start){NSIndexPath *first=[self firstFocusableIndexPath];if(first){[self.collection scrollToItemAtIndexPath:first atScrollPosition:UICollectionViewScrollPositionNone animated:NO];[self.collection layoutIfNeeded];start=[self.collection cellForItemAtIndexPath:first];}}
+ self.remoteStartFocus=start;
+ self.remoteGestureActive=(start!=nil);
+ NSLog(@"DAIKI_REMOTE_BEGIN focus=%@ fallback=%@",focus,start);
 }
 -(void)remoteCancel {self.remoteGestureActive=NO;self.remoteStartFocus=nil;self.remoteGestureRevision++;}
 -(BOOL)visibleFocusCandidate:(UIView *)item {
@@ -68,7 +71,7 @@ def patch(s):
 -(void)remoteMove:(CGPoint)delta from:(UIView *)current {
  if(self.view.hidden||!self.view.window)return;
  UIFocusSystem *system=[UIFocusSystem focusSystemForEnvironment:self.view];
- if(!system||system.focusedItem!=current)return;
+ if(!system||(system.focusedItem&&system.focusedItem!=current))return;
  UIView *next=[self remoteCandidate:delta from:current];
  if(!next&&[current isKindOfClass:UICollectionViewCell.class]){
   NSIndexPath *p=[self.collection indexPathForCell:(UICollectionViewCell *)current];
@@ -87,8 +90,10 @@ def patch(s):
  }
  if(!next||![self visibleFocusCandidate:next])return;
  self.remoteTarget=next;
- [system requestFocusUpdateToEnvironment:next];
- [self setNeedsFocusUpdate];[self updateFocusIfNeeded];[system updateFocusIfNeeded];
+ [system requestFocusUpdateToEnvironment:self];
+ [self setNeedsFocusUpdate];[self updateFocusIfNeeded];
+ [self.collection setNeedsFocusUpdate];[self.collection updateFocusIfNeeded];
+ [system updateFocusIfNeeded];
  self.remoteTarget=nil;
 }
 -(void)remoteFinish:(CGPoint)delta {
@@ -105,7 +110,8 @@ def patch(s):
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.10*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   DaikiBrowseController *c=weak;UIView *origin=weakStart;
   if(!c||!origin||c.remoteGestureRevision!=generation||c.view.hidden)return;
-  if([UIFocusSystem focusSystemForEnvironment:c.view].focusedItem!=origin)return;
+  id<UIFocusItem> focused=[UIFocusSystem focusSystemForEnvironment:c.view].focusedItem;
+  if(focused&&focused!=origin)return;
   [c remoteMove:delta from:origin];
  });
 }
