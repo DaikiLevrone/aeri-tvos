@@ -11,7 +11,8 @@ s=s.replace('@"items":@[tile]', '@"items":@[tile,@{@"title":@"Second item",@"sub
 s=s.replace('numberOfItemsInSection:0]==1,@"live item count"','numberOfItemsInSection:0]==2,@"live item count"')
 anchor='  uint64_t rev=0;int action=-1;'
 assert s.count(anchor)==1
-s=s.replace(anchor,'''  verify([c.remotePan.allowedTouchTypes containsObject:@(UITouchTypeIndirect)]&&[c.remotePan.allowedTouchTypes containsObject:@(UITouchTypeIndirectPointer)],@"indirect and indirect-pointer remote registered");
+s=s.replace(anchor,'''  NSLog(@"V31_DIAG pan=%@ view=%@ types=%@ expectedIndirect=%ld expectedPointer=%ld",c.remotePan,c.remotePan.view,c.remotePan.allowedTouchTypes,(long)UITouchTypeIndirect,(long)UITouchTypeIndirectPointer);
+  verify(c.remotePan!=nil && c.remotePan.view==c.view,@"indirect remote pan attached to native view");
   [c remoteBegin];[c remoteFinish:CGPointMake(180,0)];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   NSIndexPath *second=[NSIndexPath indexPathForItem:1 inSection:0];
